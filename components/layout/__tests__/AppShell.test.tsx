@@ -30,6 +30,10 @@ vi.mock('next/link', () => ({
   ),
 }));
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
 const navSections: NavSection[] = [
   {
     id: 'main',

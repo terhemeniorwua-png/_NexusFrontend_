@@ -50,7 +50,14 @@ interface AppShellProps {
   /** Active workspace id. */
   activeWorkspaceId?: string;
   /** Called with the selected workspace id; the caller performs the switch. */
-  onWorkspaceChange?: (workspaceId: string) => void; /** Current user identity. */
+  onWorkspaceChange?: (workspaceId: string) => void;
+  /** Whether workspace data is still loading. */
+  workspaceLoading?: boolean;
+  /** Workspace load/switch error shown in the switcher. */
+  workspaceError?: string | null;
+  /** Retries loading workspace data. */
+  onWorkspaceRetry?: () => void;
+  /** Current user identity. */
   user: CurrentUserSummary;
   /** Account destinations such as Profile and Settings. */
   userMenuItems?: DropdownItem[];
@@ -108,6 +115,9 @@ export function AppShell({
   workspaces = [],
   activeWorkspaceId = '',
   onWorkspaceChange = () => {},
+  workspaceLoading = false,
+  workspaceError = null,
+  onWorkspaceRetry,
   user,
   userMenuItems,
   onSignOut,
@@ -242,6 +252,9 @@ export function AppShell({
             activeWorkspaceId={activeWorkspaceId}
             onWorkspaceChange={onWorkspaceChange}
             collapsed={collapsed}
+            loading={workspaceLoading}
+            error={workspaceError}
+            onRetry={onWorkspaceRetry}
           />
         }
       />

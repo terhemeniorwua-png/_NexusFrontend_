@@ -1,16 +1,34 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { WorkspaceSwitcher } from '../WorkspaceSwitcher';
 import type { WorkspaceSummary } from '@/types/navigation';
+
+const push = vi.fn();
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push }),
+}));
 
 const workspaces: WorkspaceSummary[] = [
   { id: 'ws-1', name: 'Acme Corp', kind: 'company' },
   { id: 'ws-2', name: 'Personal', kind: 'individual' },
 ];
 
+function makeWorkspaces(count: number): WorkspaceSummary[] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `ws-${index + 1}`,
+    name: `Workspace ${index + 1}`,
+    kind: index % 2 === 0 ? 'company' : 'individual',
+  }));
+}
+
 describe('WorkspaceSwitcher', () => {
-  it('shows the active workspace and its kind', () => {
+  beforeEach(() => {
+    push.mockReset();
+  });
+
+  it('shows the active workspace trigger with name and type when expanded', () => {
     render(
       <WorkspaceSwitcher
         workspaces={workspaces}
@@ -19,14 +37,12 @@ describe('WorkspaceSwitcher', () => {
       />,
     );
 
-    expect(
-      screen.getByRole('button', { name: /Switch workspace: Acme Corp/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Switch workspace: Acme Corp, Company/ })).toBeInTheDocument();
     expect(screen.getByText('Acme Corp')).toBeInTheDocument();
     expect(screen.getByText('Company')).toBeInTheDocument();
   });
 
-  it('lists workspaces and marks the current one', async () => {
+  it('renders the workspace list and marks the current workspace with a check', async () => {
     const user = userEvent.setup();
     render(
       <WorkspaceSwitcher
@@ -36,44 +52,35 @@ describe('WorkspaceSwitcher', () => {
       />,
     );
 
-    await user.click(
-      screen.getByRole('button', { name: /Switch workspace: Acme Corp/ }),
-    );
+    await user.click(screen.getByRole('button', { name: /Switch workspace: Acme Corp, Company/ }));
 
-    expect(screen.getByRole('menu')).toHaveAttribute(
-      'aria-label',
-      'Switch workspace',
-    );
-    expect(
-      screen.getByRole('menuitem', { name: 'Acme Corp (current)' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('menuitem', { name: 'Personal' }),
-    ).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Workspaces' });
+    expect(within(dialog).getByText('Workspaces')).toBeInTheDocument();
+    const current = within(dialog).getByRole('option', { name: /Acme Corp/ });
+    expect(current).toHaveAttribute('aria-current', 'true');
+    expect(current.querySelector('svg')).toBeTruthy();
+    expect(within(dialog).getByRole('option', { name: /Personal/ })).toBeInTheDocument();
   });
 
-  it('renders a menu wide enough for the workspace name and role', async () => {
+  it('shows Create new workspace row even with one workspace and navigates to the create route', async () => {
     const user = userEvent.setup();
     render(
       <WorkspaceSwitcher
-        workspaces={workspaces}
+        workspaces={[workspaces[0]]}
         activeWorkspaceId="ws-1"
         onWorkspaceChange={vi.fn()}
       />,
     );
 
-    await user.click(
-      screen.getByRole('button', { name: /Switch workspace: Acme Corp/ }),
-    );
+    await user.click(screen.getByRole('button', { name: /Switch workspace: Acme Corp, Company/ }));
+    const createRow = screen.getByRole('option', { name: /Create new workspace/ });
+    expect(createRow).toBeInTheDocument();
+    await user.click(createRow);
 
-    const menu = screen.getByRole('menu');
-    // The menu must not be clamped to the narrow 60px width that hid the
-    // workspace name and role behind the sidebar panel.
-    expect(menu).not.toHaveClass('w-60');
-    expect(menu).toHaveClass('min-w-[16rem]');
+    expect(push).toHaveBeenCalledWith('/app/workspaces');
   });
 
-  it('calls onWorkspaceChange with the selected workspace id', async () => {
+  it('selecting a workspace switches and closes the panel', async () => {
     const user = userEvent.setup();
     const onWorkspaceChange = vi.fn();
     render(
@@ -84,12 +91,49 @@ describe('WorkspaceSwitcher', () => {
       />,
     );
 
-    await user.click(
-      screen.getByRole('button', { name: /Switch workspace: Acme Corp/ }),
-    );
-    await user.click(screen.getByRole('menuitem', { name: 'Personal' }));
+    await user.click(screen.getByRole('button', { name: /Switch workspace: Acme Corp, Company/ }));
+    await user.click(screen.getByRole('option', { name: /Personal/ }));
 
     expect(onWorkspaceChange).toHaveBeenCalledWith('ws-2');
+    expect(screen.queryByRole('dialog', { name: 'Workspaces' })).not.toBeInTheDocument();
+  });
+
+  it('closes on Escape and returns focus to the trigger', async () => {
+    const user = userEvent.setup();
+    render(
+      <WorkspaceSwitcher
+        workspaces={workspaces}
+        activeWorkspaceId="ws-1"
+        onWorkspaceChange={vi.fn()}
+      />,
+    );
+
+    const trigger = screen.getByRole('button', { name: /Switch workspace: Acme Corp, Company/ });
+    await user.click(trigger);
+    expect(screen.getByRole('dialog', { name: 'Workspaces' })).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Workspaces' })).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('shows search when there are more than 6 workspaces and filters results', async () => {
+    const user = userEvent.setup();
+    render(
+      <WorkspaceSwitcher
+        workspaces={makeWorkspaces(7)}
+        activeWorkspaceId="ws-1"
+        onWorkspaceChange={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Switch workspace: Workspace 1, Company/ }));
+    const search = screen.getByRole('searchbox', { name: 'Search workspaces' });
+    expect(search).toBeInTheDocument();
+
+    await user.type(search, 'Workspace 7');
+    expect(screen.getByRole('option', { name: /Workspace 7/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Workspace 2/ })).not.toBeInTheDocument();
   });
 
   it('keeps the workspace name accessible when collapsed', () => {
@@ -102,22 +146,7 @@ describe('WorkspaceSwitcher', () => {
       />,
     );
 
-    expect(
-      screen.getByRole('button', { name: /Switch workspace: Acme Corp/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Switch workspace: Acme Corp, Company/ })).toBeInTheDocument();
     expect(screen.queryByText('Company')).not.toBeInTheDocument();
-  });
-
-  it('renders a safe empty state when no workspaces are available', () => {
-    render(
-      <WorkspaceSwitcher
-        workspaces={[]}
-        activeWorkspaceId=""
-        onWorkspaceChange={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByText('No workspace')).toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });

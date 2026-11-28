@@ -10,6 +10,14 @@
 
 import type { NavSection, WorkspaceKind } from '@/types/navigation';
 import type { Workspace } from '@/services/workspaces';
+import {
+  BarChartIcon,
+  CalendarDaysIcon,
+  ClipboardListIcon,
+  FileTextIcon,
+  FilesIcon,
+  ZapIcon,
+} from '@/components/layout/icons';
 
 export function workspaceKindFor(workspace: Workspace | null): WorkspaceKind {
   if (workspace?.type === 'COMPANY') return 'company';
@@ -39,6 +47,11 @@ export function buildAppNavigation(workspace: Workspace | null): NavSection[] {
         { id: 'submissions', label: 'My Submissions', href: '/app/work/submissions', permissions: ['workspace:view'] },
         { id: 'completed', label: 'Completed Work', href: '/app/work/completed', permissions: ['workspace:view'] },
         { id: 'resources', label: 'Resources', href: '/app/resources', permissions: ['workspace:view'] },
+        { id: 'documents', label: 'Documents', href: '/app/documents', permissions: ['workspace:view'], icon: <FileTextIcon size={16} /> },
+        { id: 'files', label: 'Files', href: '/app/files', permissions: ['workspace:view'], icon: <FilesIcon size={16} /> },
+        { id: 'forms', label: 'Forms', href: '/app/forms', permissions: ['workspace:view'], icon: <ClipboardListIcon size={16} /> },
+        { id: 'automations', label: 'Automations', href: '/app/automations', permissions: ['workspace:view'], icon: <ZapIcon size={16} /> },
+        { id: 'insights', label: 'Insights', href: '/app/insights', permissions: ['workspace:view'], icon: <BarChartIcon size={16} /> },
       ],
     },
     {
@@ -47,6 +60,7 @@ export function buildAppNavigation(workspace: Workspace | null): NavSection[] {
       items: [
         { id: 'messages', label: 'Messages', href: '/app/messages', permissions: ['workspace:view'] },
         { id: 'meetings', label: 'Meetings', href: '/app/meetings', permissions: ['workspace:view'] },
+        { id: 'calendar', label: 'Calendar', href: '/app/calendar', permissions: ['workspace:view'], icon: <CalendarDaysIcon size={16} /> },
         { id: 'notifications', label: 'Notifications', href: '/app/notifications', permissions: ['workspace:view'] },
       ],
     },

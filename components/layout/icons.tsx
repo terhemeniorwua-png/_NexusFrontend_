@@ -205,3 +205,19 @@ export function CheckCircle2Icon({ className = '', size = 18 }: IconProps) {
     </svg>
   );
 }
+
+export function PlusIcon({ className = '', size = 18 }: IconProps) {
+  return (
+    <svg {...baseProps} width={size} height={size} className={className}>
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+export function ChevronDownIcon({ className = '', size = 16 }: IconProps) {
+  return (
+    <svg {...baseProps} width={size} height={size} className={className}>
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}

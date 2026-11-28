@@ -286,6 +286,8 @@ export function AuthenticatedShell({ children }: { children: React.ReactNode }) 
       workspaces={workspaces.map(toSwitcherSummary)}
       activeWorkspaceId={activeWorkspace?.id ?? ''}
       onWorkspaceChange={(workspaceId) => { void switchToWorkspace(workspaceId); }}
+      workspaceError={workspaceError}
+      onWorkspaceRetry={retry}
       user={{
         id: user.id,
         name: user.name,

@@ -83,4 +83,79 @@ describe('workspace-aware organization navigation', () => {
     expect(hrefs('INSTITUTION')).toContain('/app/ai-actions');
     expect(hrefs('INDIVIDUAL')).toContain('/app/ai-actions');
   });
+
+  // ---------------------------------------------------------------------------
+  // New operations entries (P2)
+  // ---------------------------------------------------------------------------
+
+  it.each([
+    ['Documents', '/app/documents'],
+    ['Files', '/app/files'],
+    ['Forms', '/app/forms'],
+    ['Automations', '/app/automations'],
+    ['Insights', '/app/insights'],
+  ])('shows %s in the work section for all workspace types', (_label, href) => {
+    expect(hrefs('COMPANY')).toContain(href);
+    expect(hrefs('INSTITUTION')).toContain(href);
+    expect(hrefs('INDIVIDUAL')).toContain(href);
+  });
+
+  it('shows Calendar in the communication section for all workspace types', () => {
+    expect(hrefs('COMPANY')).toContain('/app/calendar');
+    expect(hrefs('INSTITUTION')).toContain('/app/calendar');
+    expect(hrefs('INDIVIDUAL')).toContain('/app/calendar');
+  });
+
+  it('places Documents, Files, Forms, Automations and Insights in the work section', () => {
+    const nav = buildAppNavigation(workspace('COMPANY'));
+    const workSection = nav.find((s) => s.id === 'work');
+    expect(workSection).toBeDefined();
+    const workHrefs = workSection!.items.map((i) => i.href);
+    expect(workHrefs).toContain('/app/documents');
+    expect(workHrefs).toContain('/app/files');
+    expect(workHrefs).toContain('/app/forms');
+    expect(workHrefs).toContain('/app/automations');
+    expect(workHrefs).toContain('/app/insights');
+  });
+
+  it('places Calendar in the communication section', () => {
+    const nav = buildAppNavigation(workspace('COMPANY'));
+    const commSection = nav.find((s) => s.id === 'communication');
+    expect(commSection).toBeDefined();
+    const commHrefs = commSection!.items.map((i) => i.href);
+    expect(commHrefs).toContain('/app/calendar');
+  });
+
+  it('new entries carry icons', () => {
+    const nav = buildAppNavigation(workspace('COMPANY'));
+    const allItems = nav.flatMap((s) => s.items);
+    for (const href of ['/app/documents', '/app/files', '/app/forms', '/app/automations', '/app/insights', '/app/calendar']) {
+      const item = allItems.find((i) => i.href === href);
+      expect(item, `item for ${href}`).toBeDefined();
+      expect(item!.icon, `icon for ${href}`).toBeDefined();
+    }
+  });
+
+  it('new entries require workspace:view permission', () => {
+    const nav = buildAppNavigation(workspace('COMPANY'));
+    const allItems = nav.flatMap((s) => s.items);
+    for (const href of ['/app/documents', '/app/files', '/app/forms', '/app/automations', '/app/insights', '/app/calendar']) {
+      const item = allItems.find((i) => i.href === href);
+      expect(item!.permissions, `permissions for ${href}`).toContain('workspace:view');
+    }
+  });
+
+  it('audit log remains restricted to company and institution workspaces', () => {
+    expect(hrefs('COMPANY')).toContain('/app/audit');
+    expect(hrefs('INSTITUTION')).toContain('/app/audit');
+    expect(hrefs('INDIVIDUAL')).not.toContain('/app/audit');
+  });
+
+  it('no new entry restricts by workspaceKinds (all workspace types see them)', () => {
+    const nav = buildAppNavigation(workspace('INDIVIDUAL'));
+    const allItems = nav.flatMap((s) => s.items);
+    for (const href of ['/app/documents', '/app/files', '/app/forms', '/app/automations', '/app/insights', '/app/calendar']) {
+      expect(allItems.some((i) => i.href === href), `${href} should be visible for INDIVIDUAL`).toBe(true);
+    }
+  });
 });

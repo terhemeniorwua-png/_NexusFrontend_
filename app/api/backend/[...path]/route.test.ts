@@ -184,6 +184,40 @@ describe('same-origin backend proxy', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  // ---------------------------------------------------------------------------
+  // Analytics routes
+  // ---------------------------------------------------------------------------
+
+  it.each([
+    [['analytics', 'tasks', 'by-status'], 'http://localhost:4000/api/v1/analytics/tasks/by-status'],
+    [['analytics', 'tasks', 'by-assignee'], 'http://localhost:4000/api/v1/analytics/tasks/by-assignee'],
+    [['analytics', 'tasks', 'throughput'], 'http://localhost:4000/api/v1/analytics/tasks/throughput'],
+    [['analytics', 'tasks', 'workload'], 'http://localhost:4000/api/v1/analytics/tasks/workload'],
+    [['analytics', 'time-logged'], 'http://localhost:4000/api/v1/analytics/time-logged'],
+  ])('proxies analytics route %s to the upstream', async (path, expectedUrl) => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ success: true, data: {} }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const request = new NextRequest(`http://localhost/api/backend/${path.join('/')}`);
+
+    const response = await GET(request, { params: Promise.resolve({ path }) });
+
+    expect(response.status).toBe(200);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(expectedUrl);
+  });
+
+  it('does not proxy an unknown analytics-prefixed path variant', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const request = new NextRequest('http://localhost/api/backend/analyticsXYZ/tasks');
+
+    const response = await GET(request, { params: Promise.resolve({ path: ['analyticsXYZ', 'tasks'] }) });
+
+    expect(response.status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('rejects path traversal inside onboarding', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
@@ -214,6 +248,7 @@ describe('same-origin backend proxy', () => {
       'imports',
       'search',
       'ai',
+      'analytics',
       'privacy-requests',
       'onboarding',
     ] as const;

@@ -24,6 +24,7 @@ export const ALLOWED_API_PREFIXES = [
   'imports',
   'search',
   'ai',
+  'analytics',
   'privacy-requests',
   'onboarding',
 ] as const;

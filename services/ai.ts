@@ -111,6 +111,7 @@ export interface AiQueryResponse {
   answer: string | null;
   references: Array<{ id: string; type: string; title: string }>;
   message: string;
+  conversationId?: string;
   proposedActions?: AiProposedAction[];
   proposals?: AiChatProposal[];
 }
@@ -186,7 +187,7 @@ export async function analyzeText(
 export async function queryAI(
   query: string,
   workspaceId?: string,
-  _context?: string,
+  conversationId?: string,
 ): Promise<AiQueryResponse> {
   const data = await authed<{
     answer: string;
@@ -197,13 +198,18 @@ export async function queryAI(
   }>('/ai/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query, ...(workspaceId ? { workspaceId } : {}) }),
+    body: JSON.stringify({
+      query,
+      ...(workspaceId ? { workspaceId } : {}),
+      ...(conversationId ? { conversationId } : {}),
+    }),
   });
   return {
     query,
     answer: data.answer,
     references: data.references ?? [],
     message: 'ok',
+    conversationId: data.conversationId,
     ...(data.proposedActions ? { proposedActions: data.proposedActions } : {}),
     ...(data.proposals ? { proposals: data.proposals } : {}),
   } as AiQueryResponse;

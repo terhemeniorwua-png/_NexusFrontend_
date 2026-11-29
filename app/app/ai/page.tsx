@@ -67,6 +67,8 @@ interface Message {
 
 interface Conversation {
   id: string;
+  /** Backend AI conversation id returned by /ai/chat. */
+  conversationId?: string;
   title: string;
   messages: Message[];
   updatedAt: string;
@@ -100,7 +102,8 @@ function isConversation(value: unknown): value is Conversation {
     typeof c.title === "string" &&
     Array.isArray(c.messages) &&
     c.messages.every(isMessage) &&
-    typeof c.updatedAt === "string"
+    typeof c.updatedAt === "string" &&
+    (c.conversationId === undefined || typeof c.conversationId === "string")
   );
 }
 
@@ -399,8 +402,34 @@ export default function AIAssistantPage() {
     setLoading(true);
     setError(null);
 
+    const activeBackendConversationId = isNewConversation
+      ? undefined
+      : conversations.find((c) => c.id === targetConversationId)?.conversationId;
+
+    const sendQuery = async (conversationId?: string) =>
+      queryAI(query, workspaceId, conversationId);
+
     try {
-      const response = await queryAI(query, workspaceId);
+      let response: AiQueryResponse;
+      try {
+        response = await sendQuery(activeBackendConversationId);
+      } catch (err) {
+        const invalidConversation =
+          err instanceof ApiRequestError &&
+          (err.code === "AI_CONVERSATION_NOT_FOUND" ||
+            err.code === "AI_CONVERSATION_ARCHIVED" ||
+            err.code === "AI_CONVERSATION_SCOPE_MISMATCH");
+        if (!invalidConversation || !activeBackendConversationId) throw err;
+
+        setError("That conversation is no longer available. Started a new conversation.");
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === targetConversationId ? { ...c, conversationId: undefined } : c,
+          ),
+        );
+        response = await sendQuery(undefined);
+      }
+
       const proposals: MessageProposal[] = (response.proposals ?? []).map((p) => ({
         id: p.id,
         actionType: p.actionType,
@@ -423,6 +452,7 @@ export default function AIAssistantPage() {
           c.id === targetConversationId
             ? {
                 ...c,
+                conversationId: response.conversationId ?? c.conversationId,
                 messages: [...c.messages, assistantMsg],
                 updatedAt: new Date().toISOString(),
               }

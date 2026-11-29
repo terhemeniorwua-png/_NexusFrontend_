@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { filterNavSections } from '@/lib/navigation';
-import { Building2Icon, FolderKanbanIcon, MessageSquareIcon, BlocksIcon, ListIcon, SettingsIcon, FilesIcon } from './icons';
+import { Building2Icon, FolderKanbanIcon, MessageSquareIcon, BlocksIcon, ListIcon, SettingsIcon, FilesIcon, SparklesIcon } from './icons';
 import { PrimarySidebar } from './PrimarySidebar';
 import { SecondarySidebar } from './SecondarySidebar';
 import { Topbar } from './Topbar';
@@ -26,7 +26,7 @@ function iconForSection(sectionId: string): React.ReactNode {
     work: <FolderKanbanIcon size={16} />,
     resources: <FilesIcon size={16} />,
     communication: <MessageSquareIcon size={16} />,
-    ai: <BlocksIcon size={16} />,
+    ai: <SparklesIcon size={16} />,
     people: <ListIcon size={16} />,
     account: <SettingsIcon size={16} />,
   };

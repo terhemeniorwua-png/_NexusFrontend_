@@ -47,7 +47,7 @@ const mockGetProposal = vi.mocked(getProposal);
 
 describe('AIAssistantPage', () => {
   beforeEach(() => {
-    vi.restoreAllMocks();
+    vi.clearAllMocks();
     window.localStorage.clear();
     mockQuery.mockResolvedValue({
       query: 'test',
@@ -180,6 +180,7 @@ describe('AIAssistantPage', () => {
     await waitFor(() => expect(mockQuery).toHaveBeenCalledWith(
       'What tasks are assigned to me?',
       'ws-1',
+      undefined,
     ));
   });
 
@@ -396,6 +397,111 @@ describe('AIAssistantPage', () => {
     expect(screen.getByText('Guide: Creating a project')).toBeInTheDocument();
     expect(screen.getByText('Widget · abc1')).toBeInTheDocument();
     expect(container.querySelector('a[href="#cite-guide-creating-a-project"]')).toBeNull();
+  });
+
+  it('sends conversationId from first response on second message', async () => {
+    mockQuery
+      .mockResolvedValueOnce({ query: 'first', answer: 'A1', references: [], message: 'ok', conversationId: 'server-conv-1' } as any)
+      .mockResolvedValueOnce({ query: 'second', answer: 'A2', references: [], message: 'ok', conversationId: 'server-conv-1' } as any);
+    const user = userEvent.setup();
+    render(<AIAssistantPage />);
+
+    await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'first');
+    await user.click(screen.getByRole('button', { name: 'Send message' }));
+    await screen.findByText('A1');
+
+    await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'second');
+    await user.click(screen.getByRole('button', { name: 'Send message' }));
+    await screen.findByText('A2');
+
+    expect(mockQuery).toHaveBeenNthCalledWith(1, 'first', 'ws-1', undefined);
+    expect(mockQuery).toHaveBeenNthCalledWith(2, 'second', 'ws-1', 'server-conv-1');
+  });
+
+  it('keeps conversationId after reload from localStorage', async () => {
+    mockQuery
+      .mockResolvedValueOnce({ query: 'first', answer: 'A1', references: [], message: 'ok', conversationId: 'server-conv-1' } as any)
+      .mockResolvedValueOnce({ query: 'after', answer: 'A2', references: [], message: 'ok', conversationId: 'server-conv-1' } as any);
+    const user = userEvent.setup();
+    const { unmount } = render(<AIAssistantPage />);
+
+    await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'first');
+    await user.click(screen.getByRole('button', { name: 'Send message' }));
+    await screen.findByText('A1');
+    unmount();
+
+    render(<AIAssistantPage />);
+    await screen.findByText('A1');
+    await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'after');
+    await user.click(screen.getByRole('button', { name: 'Send message' }));
+    await screen.findByText('A2');
+
+    expect(mockQuery).toHaveBeenLastCalledWith('after', 'ws-1', 'server-conv-1');
+  });
+
+  it('clears conversationId on New conversation', async () => {
+    mockQuery
+      .mockResolvedValueOnce({ query: 'first', answer: 'A1', references: [], message: 'ok', conversationId: 'server-conv-1' } as any)
+      .mockResolvedValueOnce({ query: 'fresh', answer: 'A3', references: [], message: 'ok', conversationId: 'server-conv-2' } as any);
+    const user = userEvent.setup();
+    render(<AIAssistantPage />);
+
+    await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'first');
+    await user.click(screen.getByRole('button', { name: 'Send message' }));
+    await screen.findByText('A1');
+
+    await user.click(screen.getByRole('button', { name: 'New conversation' }));
+    await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'fresh');
+    await user.click(screen.getByRole('button', { name: 'Send message' }));
+    await screen.findByText('A3');
+
+    expect(mockQuery).toHaveBeenNthCalledWith(2, 'fresh', 'ws-1', undefined);
+  });
+
+  it('uses each conversation own id when switching', async () => {
+    mockQuery
+      .mockResolvedValueOnce({ query: 'conv-a', answer: 'A1', references: [], message: 'ok', conversationId: 'server-a' } as any)
+      .mockResolvedValueOnce({ query: 'conv-b', answer: 'B1', references: [], message: 'ok', conversationId: 'server-b' } as any)
+      .mockResolvedValueOnce({ query: 'a2', answer: 'A2', references: [], message: 'ok', conversationId: 'server-a' } as any);
+    const user = userEvent.setup();
+    render(<AIAssistantPage />);
+
+    await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'conv-a');
+    await user.click(screen.getByRole('button', { name: 'Send message' }));
+    await screen.findByText('A1');
+
+    await user.click(screen.getByRole('button', { name: 'New conversation' }));
+    await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'conv-b');
+    await user.click(screen.getByRole('button', { name: 'Send message' }));
+    await screen.findByText('B1');
+
+    await user.click(screen.getByRole('button', { name: /conv-a/i }));
+    await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'a2');
+    await user.click(screen.getByRole('button', { name: 'Send message' }));
+    await screen.findByText('A2');
+
+    expect(mockQuery).toHaveBeenNthCalledWith(3, 'a2', 'ws-1', 'server-a');
+  });
+
+  it('starts a fresh conversation with visible notice on invalid conversation id', async () => {
+    mockQuery
+      .mockResolvedValueOnce({ query: 'first', answer: 'A1', references: [], message: 'ok', conversationId: 'server-stale' } as any)
+      .mockRejectedValueOnce(new ApiRequestError('That AI conversation does not exist', 404, 'AI_CONVERSATION_NOT_FOUND'))
+      .mockResolvedValueOnce({ query: 'second', answer: 'A2', references: [], message: 'ok', conversationId: 'server-fresh' } as any);
+    const user = userEvent.setup();
+    render(<AIAssistantPage />);
+
+    await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'first');
+    await user.click(screen.getByRole('button', { name: 'Send message' }));
+    await screen.findByText('A1');
+
+    await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'second');
+    await user.click(screen.getByRole('button', { name: 'Send message' }));
+
+    await screen.findByText('A2');
+    expect(screen.getByText(/started a new conversation/i)).toBeInTheDocument();
+    expect(mockQuery).toHaveBeenNthCalledWith(2, 'second', 'ws-1', 'server-stale');
+    expect(mockQuery).toHaveBeenNthCalledWith(3, 'second', 'ws-1', undefined);
   });
 
 });

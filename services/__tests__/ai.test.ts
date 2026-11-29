@@ -49,11 +49,21 @@ describe('queryAI', () => {
 
   it('includes workspaceId when provided', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      ok({ query: 'test', answer: null, references: [], message: 'ok' }),
+      ok({ query: 'test', answer: null, references: [], message: 'ok', conversationId: 'c1' }),
     );
     await queryAI('How many tasks?', 'ws-123');
     const body = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
     expect(body.workspaceId).toBe('ws-123');
+  });
+
+  it('sends conversationId when provided and returns it', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      ok({ answer: 'ok', references: [], conversationId: 'conv-1' }),
+    );
+    const res = await queryAI('follow up', 'ws-123', 'conv-1');
+    const body = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
+    expect(body.conversationId).toBe('conv-1');
+    expect(res.conversationId).toBe('conv-1');
   });
 });
 

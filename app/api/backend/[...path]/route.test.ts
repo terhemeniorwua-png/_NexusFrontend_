@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { GET, POST, ALLOWED_API_PREFIXES } from './route';
+import { GET, POST } from './route';
+import { ALLOWED_API_PREFIXES } from './allowed-prefixes';
 
 describe('same-origin backend proxy', () => {
   beforeEach(() => {

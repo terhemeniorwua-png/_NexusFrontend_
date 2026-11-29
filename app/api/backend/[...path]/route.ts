@@ -4,30 +4,7 @@ import { getApiBaseUrl } from '@/lib/api-base-url';
 const REQUEST_HEADERS = ['authorization', 'content-type', 'cookie', 'user-agent', 'x-csrf-token'] as const;
 const RESPONSE_HEADERS = ['cache-control', 'content-type', 'etag', 'content-disposition', 'content-length', 'x-request-id'] as const;
 
-/**
- * Backend API prefixes the browser is allowed to reach through the same-origin
- * proxy. Every prefix is a module the frontend actually consumes; anything
- * else is rejected so the proxy cannot become an open relay.
- *
- * Keep this list in sync with the top-level path segments used by
- * services/*.ts. The route.test.ts suite asserts every entry is reachable
- * and that every service-level root prefix is present here.
- */
-export const ALLOWED_API_PREFIXES = [
-  'auth',
-  'users',
-  'workspaces',
-  'invitations',
-  'billing',
-  'notifications',
-  'integrations',
-  'imports',
-  'search',
-  'ai',
-  'analytics',
-  'privacy-requests',
-  'onboarding',
-] as const;
+import { ALLOWED_API_PREFIXES } from './allowed-prefixes';
 
 /** Path segments must be URL-safe; invitation and join-code tokens are base64url. */
 const SEGMENT_PATTERN = /^[a-zA-Z0-9_-]+$/;

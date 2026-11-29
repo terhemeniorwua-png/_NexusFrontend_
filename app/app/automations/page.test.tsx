@@ -201,8 +201,7 @@ describe('AutomationsPage', () => {
     await user.click(screen.getByRole('button', { name: 'New automation' }));
     await screen.findByRole('dialog', { name: 'New automation' });
     await user.selectOptions(screen.getByLabelText('Start from template'), 'ops-overdue-notify');
-
-    expect(screen.getByLabelText('Automation name')).toHaveValue('Overdue task reminder');
+    expect(screen.getByLabelText(/Automation name/)).toHaveValue('Overdue task reminder');
     expect(screen.getByLabelText('Trigger')).toHaveValue('EVENT_TASK_DUE_DATE_PASSED');
     expect(screen.getByLabelText('Action')).toHaveValue('SEND_NOTIFICATION');
     expect(screen.getByLabelText(/Recipient user IDs/i)).toHaveValue('');
@@ -253,7 +252,7 @@ describe('AutomationsPage', () => {
     await screen.findByRole('dialog', { name: 'New automation' });
     await user.selectOptions(screen.getByLabelText('Start from template'), 'ops-overdue-notify');
     await user.selectOptions(screen.getByLabelText('Start from template'), '');
-    expect(screen.getByLabelText('Automation name')).toHaveValue('');
+    expect(screen.getByLabelText(/Automation name/)).toHaveValue('');
     expect(screen.getByLabelText('Trigger')).toHaveValue('EVENT_TASK_CREATED');
     expect(screen.getByLabelText('Action')).toHaveValue('SEND_NOTIFICATION');
     expect(screen.getByLabelText('Enable immediately')).toBeChecked();

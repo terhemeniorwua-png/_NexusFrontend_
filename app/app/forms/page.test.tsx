@@ -209,7 +209,7 @@ describe('FormsPage', () => {
     await user.click(screen.getByRole('button', { name: 'New form' }));
     await screen.findByRole('dialog', { name: 'New form' });
     await user.selectOptions(screen.getByLabelText('Start from template'), 'operations-request');
-    expect(screen.getByLabelText('Form title')).toHaveValue('Operations request');
+    expect(screen.getByLabelText(/Form title/)).toHaveValue('Operations request');
     await user.click(screen.getByRole('button', { name: 'Create form' }));
 
     await waitFor(() => {
@@ -252,7 +252,7 @@ describe('FormsPage', () => {
 
     expect(await screen.findByText(/could not be added: Priority/)).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'New form' })).toBeInTheDocument();
-    expect(screen.getByText('Operations request')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Operations request' })).toBeInTheDocument();
   });
 
   it('blank template option keeps default create behavior', async () => {
@@ -268,7 +268,7 @@ describe('FormsPage', () => {
     await user.click(screen.getByRole('button', { name: 'New form' }));
     await screen.findByRole('dialog', { name: 'New form' });
     expect(screen.getByLabelText('Start from template')).toHaveValue('');
-    await user.type(screen.getByLabelText('Form title'), 'Blank form');
+    await user.type(screen.getByLabelText(/Form title/), 'Blank form');
     await user.click(screen.getByRole('button', { name: 'Create form' }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(

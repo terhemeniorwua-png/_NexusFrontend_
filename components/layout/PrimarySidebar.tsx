@@ -12,6 +12,7 @@ import {
   ListIcon,
   SettingsIcon,
   FilesIcon,
+  SparklesIcon,
 } from './icons';
 
 /** Maps a navigation section id to its primary-sidebar icon. */
@@ -21,7 +22,7 @@ function iconFor(sectionId: string): React.ReactNode {
     work: <FolderKanbanIcon size={16} />,
     resources: <FilesIcon size={16} />,
     communication: <MessageSquareIcon size={16} />,
-    ai: <BlocksIcon size={16} />,
+    ai: <SparklesIcon size={16} />,
     people: <ListIcon size={16} />,
     account: <SettingsIcon size={16} />,
   };

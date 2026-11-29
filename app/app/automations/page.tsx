@@ -18,6 +18,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { useWorkspaceContext } from '@/providers/WorkspaceProvider';
 import { AccessState } from '@/components/shared/AccessState';
 import { ApiRequestError } from '@/lib/api';
+import { OPERATIONS_AUTOMATION_PRESETS } from '@/lib/ops-starter';
 import {
   listAutomations,
   createAutomation,
@@ -107,6 +108,7 @@ interface CreateFormProps {
 }
 
 function CreateAutomationForm({ saving, error, onSubmit, onCancel }: CreateFormProps) {
+  const [presetId, setPresetId] = useState('');
   const [form, setForm] = useState<CreateFormState>({
     name: '',
     trigger: 'EVENT_TASK_CREATED',
@@ -124,6 +126,33 @@ function CreateAutomationForm({ saving, error, onSubmit, onCancel }: CreateFormP
       ...prev,
       actionConfig: { ...prev.actionConfig, [key]: value },
     }));
+  }
+
+  function applyPreset(nextPresetId: string) {
+    setPresetId(nextPresetId);
+    if (!nextPresetId) {
+      setForm({
+        name: '',
+        trigger: 'EVENT_TASK_CREATED',
+        action: 'SEND_NOTIFICATION',
+        actionConfig: {},
+        condition: [],
+        maxRetries: 3,
+        enabled: true,
+      });
+      return;
+    }
+    const preset = OPERATIONS_AUTOMATION_PRESETS.find((p) => p.id === nextPresetId);
+    if (!preset) return;
+    setForm({
+      name: preset.name,
+      trigger: preset.trigger,
+      action: preset.action,
+      actionConfig: { ...preset.actionConfig },
+      condition: [],
+      maxRetries: 3,
+      enabled: preset.enabled,
+    });
   }
 
   function addCondition() {
@@ -155,6 +184,17 @@ function CreateAutomationForm({ saving, error, onSubmit, onCancel }: CreateFormP
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       {error && <Alert variant="error">{error}</Alert>}
+
+      <Select
+        id="ca-template"
+        label="Start from template"
+        value={presetId}
+        onChange={(e) => applyPreset(e.target.value)}
+        options={[
+          { value: '', label: 'Blank automation' },
+          ...OPERATIONS_AUTOMATION_PRESETS.map((preset) => ({ value: preset.id, label: preset.label })),
+        ]}
+      />
 
       <Input
         id="ca-name"

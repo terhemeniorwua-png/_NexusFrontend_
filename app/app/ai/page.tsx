@@ -17,10 +17,43 @@ import {
   addAiActionProposals,
   type ProposedAiAction,
 } from "@/lib/ai-action-proposals";
-import { queryAI, type AiQueryResponse } from "@/services/ai";
+import {
+  approveProposal,
+  getProposal,
+  queryAI,
+  rejectProposal,
+  type AiActionProposalRecord,
+  type AiChatProposal,
+  type AiQueryResponse,
+} from "@/services/ai";
 import { AiMessage } from './ai-message';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
+
+export type ProposalUiStatus =
+  | 'PROPOSED'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'EXECUTING'
+  | 'EXECUTED'
+  | 'FAILED'
+  | 'CANCELLED'
+  | 'EXPIRED';
+
+export interface MessageProposal {
+  id: string;
+  actionType: string;
+  summary?: string | null;
+  payload: Record<string, unknown>;
+  status: ProposalUiStatus;
+  expiresAt: string;
+  /** Set when execution succeeds for CREATE_PROJECT. */
+  resultProjectId?: string;
+  /** Inline error shown on the card (server/permission/expired). */
+  error?: string;
+  /** True while approve/reject request is in flight. */
+  pending?: boolean;
+}
 
 interface Message {
   id: string;
@@ -30,6 +63,7 @@ interface Message {
   serviceMessage?: string;
   error?: string;
   timestamp?: string;
+  proposals?: MessageProposal[];
 }
 
 interface Conversation {
@@ -223,8 +257,105 @@ export default function AIAssistantPage() {
     setError(null);
   }
 
-  async function handleSend() {
-    const query = input.trim();
+  function updateProposal(
+    messageId: string,
+    proposalId: string,
+    patch: Partial<MessageProposal>,
+  ): void {
+    setConversations((prev) =>
+      prev.map((c) => ({
+        ...c,
+        messages: c.messages.map((m) =>
+          m.id !== messageId || !m.proposals
+            ? m
+            : {
+                ...m,
+                proposals: m.proposals.map((p) =>
+                  p.id === proposalId ? { ...p, ...patch } : p,
+                ),
+              },
+        ),
+      })),
+    );
+  }
+
+  function proposalProjectId(record: AiActionProposalRecord): string | null {
+    const result = record.executionResult;
+    if (!result || typeof result !== 'object' || Array.isArray(result)) return null;
+    const projectId = (result as Record<string, unknown>).projectId;
+    return typeof projectId === 'string' && projectId ? projectId : null;
+  }
+
+  async function handleApproveProposal(messageId: string, proposal: MessageProposal): Promise<void> {
+    if (proposal.pending) return;
+    updateProposal(messageId, proposal.id, { pending: true, error: undefined });
+    try {
+      const executed = await approveProposal(proposal.id);
+      const projectId = proposalProjectId(executed);
+      updateProposal(messageId, proposal.id, {
+        pending: false,
+        status: executed.status,
+        error: undefined,
+        ...(projectId ? { resultProjectId: projectId } : {}),
+      });
+    } catch (err) {
+      if (err instanceof ApiRequestError && err.code === 'AI_ACTION_NOT_APPROVED') {
+        try {
+          const latest = await getProposal(proposal.id);
+          const projectId = proposalProjectId(latest);
+          if (latest.status === 'EXECUTED') {
+            updateProposal(messageId, proposal.id, {
+              pending: false,
+              status: 'EXECUTED',
+              error: undefined,
+              ...(projectId ? { resultProjectId: projectId } : {}),
+            });
+            return;
+          }
+          if (latest.status === 'REJECTED' || latest.status === 'CANCELLED') {
+            updateProposal(messageId, proposal.id, {
+              pending: false,
+              status: latest.status,
+              error: undefined,
+            });
+            return;
+          }
+        } catch {
+          // Fall through to show the original error below.
+        }
+      }
+
+      const message =
+        err instanceof ApiRequestError
+          ? err.code === 'AI_ACTION_EXPIRED'
+            ? 'This proposal has expired. Ask the assistant to propose it again.'
+            : err.code === 'AI_ACTION_ALREADY_EXECUTING'
+              ? 'This proposal is already being processed. Please wait a moment.'
+              : err.message
+          : 'Request failed. Please try again.';
+      updateProposal(messageId, proposal.id, { pending: false, error: message });
+    }
+  }
+
+  async function handleRejectProposal(messageId: string, proposal: MessageProposal): Promise<void> {
+    if (proposal.pending) return;
+    updateProposal(messageId, proposal.id, { pending: true, error: undefined });
+    try {
+      const rejected = await rejectProposal(proposal.id);
+      updateProposal(messageId, proposal.id, {
+        pending: false,
+        status: rejected.status,
+        error: undefined,
+      });
+    } catch (err) {
+      const message =
+        err instanceof ApiRequestError ? err.message : 'Request failed. Please try again.';
+      updateProposal(messageId, proposal.id, { pending: false, error: message });
+    }
+  }
+
+  async function handleSend(text?: string) {
+    const query = (text ?? input).trim();
     if (!query || loading) return;
 
     let targetConversationId = activeConversationId;
@@ -271,6 +402,14 @@ export default function AIAssistantPage() {
 
     try {
       const response = await queryAI(query, workspaceId);
+      const proposals: MessageProposal[] = (response.proposals ?? []).map((p) => ({
+        id: p.id,
+        actionType: p.actionType,
+        summary: p.summary ?? null,
+        payload: p.payload ?? {},
+        status: p.status,
+        expiresAt: p.expiresAt,
+      }));
       const assistantMsg: Message = {
         id: newId(),
         role: "assistant",
@@ -278,6 +417,7 @@ export default function AIAssistantPage() {
         references: response.references,
         serviceMessage: response.answer === null ? response.message : undefined,
         timestamp: formatTime(),
+        ...(proposals.length > 0 ? { proposals } : {}),
       };
       setConversations((prev) =>
         prev.map((c) =>
@@ -294,7 +434,7 @@ export default function AIAssistantPage() {
       // Queue any actions the backend proposed. The approval surface lives at
       // /app/ai-actions and never executes anything without explicit approval.
       if (workspaceId && response.proposedActions?.length) {
-        const proposals: ProposedAiAction[] = response.proposedActions.map(
+        const legacyProposals: ProposedAiAction[] = response.proposedActions.map(
           (action) => ({
             id: action.id,
             workspaceId,
@@ -305,8 +445,8 @@ export default function AIAssistantPage() {
             status: "PENDING",
           }),
         );
-        addAiActionProposals(proposals);
-        setProposedCount((count) => count + proposals.length);
+        addAiActionProposals(legacyProposals);
+        setProposedCount((count) => count + legacyProposals.length);
       }
     } catch (err) {
       const errText = mapAiError(err);
@@ -479,7 +619,7 @@ export default function AIAssistantPage() {
                             <>
                               {msg.content && (
                                 <p className="whitespace-pre-wrap">
-                                  <AiMessage content={msg.content} />
+                                  <AiMessage content={msg.content} references={msg.references} />
                                 </p>
                               )}
                               {msg.serviceMessage && !msg.content && (
@@ -502,6 +642,24 @@ export default function AIAssistantPage() {
                                       </li>
                                     ))}
                                   </ul>
+                                </div>
+                              )}
+                              {msg.proposals?.some((p) => p.actionType === 'CREATE_PROJECT') && (
+                                <div className="mt-3 space-y-3">
+                                  {msg.proposals
+                                    .filter((p) => p.actionType === 'CREATE_PROJECT')
+                                    .map((proposal) => (
+                                      <CreateProjectProposalCard
+                                        key={proposal.id}
+                                        proposal={proposal}
+                                        onApprove={() => {
+                                          void handleApproveProposal(msg.id, proposal);
+                                        }}
+                                        onReject={() => {
+                                          void handleRejectProposal(msg.id, proposal);
+                                        }}
+                                      />
+                                    ))}
                                 </div>
                               )}
                             </>
@@ -574,5 +732,105 @@ export default function AIAssistantPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+function formatProposalExpiry(expiresAt: string): string {
+  const date = new Date(expiresAt);
+  if (Number.isNaN(date.getTime())) return 'Expiry unknown';
+  return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function CreateProjectProposalCard({
+  proposal,
+  onApprove,
+  onReject,
+}: {
+  proposal: MessageProposal;
+  onApprove: () => void;
+  onReject: () => void;
+}) {
+  const payload = proposal.payload ?? {};
+  const name = typeof payload.name === 'string' ? payload.name : 'Untitled project';
+  const key = typeof payload.key === 'string' ? payload.key : '';
+  const description = typeof payload.description === 'string' ? payload.description : '';
+  const isTerminal =
+    proposal.status === 'EXECUTED' ||
+    proposal.status === 'REJECTED' ||
+    proposal.status === 'CANCELLED';
+  const isPending = proposal.pending === true;
+  const showActions = !isTerminal && proposal.status !== 'FAILED' && proposal.status !== 'EXPIRED';
+
+  return (
+    <Card className="border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-xs font-medium uppercase tracking-wide text-[var(--color-text-muted)]">
+            Project proposal
+          </p>
+          <p className="mt-1 text-sm font-semibold text-[var(--color-text-primary)]">{name}</p>
+          {key ? (
+            <p className="text-xs text-[var(--color-text-muted)]">
+              Key: <span className="font-mono">{key}</span>
+            </p>
+          ) : null}
+        </div>
+        <Badge variant={proposal.status === 'EXECUTED' ? 'success' : proposal.status === 'REJECTED' || proposal.status === 'CANCELLED' ? 'default' : 'warning'}>
+          {proposal.status}
+        </Badge>
+      </div>
+
+      {description ? (
+        <p className="mt-2 whitespace-pre-wrap text-sm text-[var(--color-text-secondary)]">{description}</p>
+      ) : null}
+
+      {!isTerminal && proposal.status !== 'EXPIRED' ? (
+        <p className="mt-2 text-xs text-[var(--color-text-muted)]">
+          Expires at {formatProposalExpiry(proposal.expiresAt)}. Approval requires your explicit confirmation.
+        </p>
+      ) : null}
+
+      {proposal.status === 'EXECUTED' ? (
+        <Alert variant="success" className="mt-3">
+          Project created
+          {proposal.resultProjectId ? (
+            <>
+              {' '}
+              <Link className="font-medium underline" href={`/app/projects/${proposal.resultProjectId}`}>
+                View project
+              </Link>
+            </>
+          ) : null}
+          .
+        </Alert>
+      ) : null}
+
+      {proposal.status === 'REJECTED' || proposal.status === 'CANCELLED' ? (
+        <p className="mt-3 text-sm text-[var(--color-text-muted)]">Cancelled</p>
+      ) : null}
+
+      {proposal.status === 'EXPIRED' ? (
+        <Alert variant="warning" className="mt-3">
+          This proposal has expired. Ask the assistant to propose it again.
+        </Alert>
+      ) : null}
+
+      {proposal.error ? (
+        <Alert variant="error" className="mt-3">
+          {proposal.error}
+        </Alert>
+      ) : null}
+
+      {showActions ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" onClick={onApprove} disabled={isPending} loading={isPending}>
+            Approve
+          </Button>
+          <Button size="sm" variant="secondary" onClick={onReject} disabled={isPending}>
+            Reject
+          </Button>
+        </div>
+      ) : null}
+    </Card>
   );
 }

@@ -16,6 +16,7 @@ import {
   type TaskRecurrenceFrequency,
   type TaskRecurrenceRule,
 } from '@/services/task-recurrence';
+import { RECURRENCE_PRESETS } from '@/lib/ops-starter';
 import type { TaskAssignee } from '@/services/tasks';
 
 function toDatetimeLocal(value: string | null | undefined): string {
@@ -225,6 +226,33 @@ export function OperationsProcessPanel({
 
         {!loading ? (
           <div className="mt-4 space-y-4">
+            <div>
+              <p className="text-sm font-medium text-[var(--color-text-primary)]">Presets</p>
+              <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
+                Fill frequency and interval. Nothing is saved until you click Save.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {RECURRENCE_PRESETS.map((preset) => (
+                  <Button
+                    key={preset.id}
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={!canUpdate || busy}
+                    onClick={() =>
+                      setForm((current) => ({
+                        ...current,
+                        frequency: preset.frequency,
+                        interval: String(preset.interval),
+                      }))
+                    }
+                  >
+                    {preset.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
             <div className="grid gap-3 sm:grid-cols-2">
               <Select
                 id="task-recurrence-frequency"

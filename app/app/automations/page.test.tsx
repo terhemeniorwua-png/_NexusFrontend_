@@ -191,4 +191,70 @@ describe('AutomationsPage', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(String(fetchMock.mock.calls[1][0])).toContain('ws-other');
   });
+
+  it('fills automation preset values, leaves destination required, and does not save by itself', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(ok([]));
+    const user = userEvent.setup();
+    render(<AutomationsPage />);
+    await waitFor(() => expect(screen.queryByLabelText('Loading automations')).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'New automation' }));
+    await screen.findByRole('dialog', { name: 'New automation' });
+    await user.selectOptions(screen.getByLabelText('Start from template'), 'ops-overdue-notify');
+    expect(screen.getByLabelText(/Automation name/)).toHaveValue('Overdue task reminder');
+    expect(screen.getByLabelText('Trigger')).toHaveValue('EVENT_TASK_DUE_DATE_PASSED');
+    expect(screen.getByLabelText('Action')).toHaveValue('SEND_NOTIFICATION');
+    expect(screen.getByLabelText(/Recipient user IDs/i)).toHaveValue('');
+    expect(screen.getByLabelText(/Recipient user IDs/i)).toBeRequired();
+    expect(screen.getByLabelText(/Notification title/i)).toHaveValue('Task is overdue');
+    expect(screen.getByLabelText('Enable immediately')).not.toBeChecked();
+
+    const postCalls = fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'POST');
+    expect(postCalls).toHaveLength(0);
+  });
+
+  it('automation presets use valid trigger/action combinations and can create disabled', async () => {
+    const created = fakeAuto({ id: 'auto-preset', name: 'Form submission notification', enabled: false });
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      if ((init as RequestInit | undefined)?.method === 'POST') return ok(created, 201);
+      return ok([]);
+    });
+    const user = userEvent.setup();
+    render(<AutomationsPage />);
+    await waitFor(() => expect(screen.queryByLabelText('Loading automations')).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'New automation' }));
+    await screen.findByRole('dialog', { name: 'New automation' });
+    await user.selectOptions(screen.getByLabelText('Start from template'), 'ops-form-submission-notify');
+    expect(screen.getByLabelText('Trigger')).toHaveValue('EVENT_FORM_SUBMITTED');
+    expect(screen.getByLabelText('Action')).toHaveValue('SEND_NOTIFICATION');
+    expect(screen.getByLabelText('Enable immediately')).not.toBeChecked();
+    await user.type(screen.getByLabelText(/Recipient user IDs/i), 'user-2');
+    await user.click(screen.getByRole('button', { name: 'Create automation' }));
+
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'POST');
+      expect(post).toBeDefined();
+      const body = JSON.parse(String((post?.[1] as RequestInit).body));
+      expect(body.trigger).toBe('EVENT_FORM_SUBMITTED');
+      expect(body.action).toBe('SEND_NOTIFICATION');
+      expect(body.enabled).toBe(false);
+      expect(body.actionConfig.userIds).toBe('user-2');
+    });
+  });
+
+  it('blank automation template resets to default behavior', async () => {
+    const user = userEvent.setup();
+    render(<AutomationsPage />);
+    await waitFor(() => expect(screen.queryByLabelText('Loading automations')).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'New automation' }));
+    await screen.findByRole('dialog', { name: 'New automation' });
+    await user.selectOptions(screen.getByLabelText('Start from template'), 'ops-overdue-notify');
+    await user.selectOptions(screen.getByLabelText('Start from template'), '');
+    expect(screen.getByLabelText(/Automation name/)).toHaveValue('');
+    expect(screen.getByLabelText('Trigger')).toHaveValue('EVENT_TASK_CREATED');
+    expect(screen.getByLabelText('Action')).toHaveValue('SEND_NOTIFICATION');
+    expect(screen.getByLabelText('Enable immediately')).toBeChecked();
+  });
 });

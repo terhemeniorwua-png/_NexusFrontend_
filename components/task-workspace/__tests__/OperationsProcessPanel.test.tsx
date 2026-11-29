@@ -128,4 +128,32 @@ describe('OperationsProcessPanel', () => {
     expect(screen.queryByRole('button', { name: /remove recurrence/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /generate now/i })).not.toBeInTheDocument();
   });
+
+  it('applies recurrence presets without saving and keeps next run', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    await screen.findByText(/no recurrence rule configured/i);
+
+    const nextRun = screen.getByLabelText('Next run');
+    await user.type(nextRun, '2026-12-15T09:30');
+
+    await user.click(screen.getByRole('button', { name: 'Daily' }));
+    expect(screen.getByLabelText('Frequency')).toHaveValue('DAILY');
+    expect(screen.getByLabelText('Interval')).toHaveValue(1);
+
+    await user.click(screen.getByRole('button', { name: 'Weekly' }));
+    expect(screen.getByLabelText('Frequency')).toHaveValue('WEEKLY');
+    expect(screen.getByLabelText('Interval')).toHaveValue(1);
+
+    await user.click(screen.getByRole('button', { name: 'Monthly' }));
+    expect(screen.getByLabelText('Frequency')).toHaveValue('MONTHLY');
+    expect(screen.getByLabelText('Interval')).toHaveValue(1);
+
+    await user.click(screen.getByRole('button', { name: 'Quarterly' }));
+    expect(screen.getByLabelText('Frequency')).toHaveValue('MONTHLY');
+    expect(screen.getByLabelText('Interval')).toHaveValue(3);
+
+    expect(screen.getByLabelText('Next run')).toHaveValue('2026-12-15T09:30');
+    expect(recurrenceMocks.upsertTaskRecurrence).not.toHaveBeenCalled();
+  });
 });

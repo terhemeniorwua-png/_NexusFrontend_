@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { AuthenticatedShell } from '@/components/layout/AuthenticatedShell';
+import { InlineWritingProvider } from '@/components/inline-writing/InlineWritingProvider';
 import { AvatarUrlProvider } from '@/providers/AvatarUrlProvider';
 import { CallProvider } from '@/providers/CallProvider';
 import { SocketProvider } from '@/providers/SocketProvider';
@@ -13,7 +14,9 @@ export default function AuthenticatedAppLayout({ children }: { children: React.R
       <AvatarUrlProvider>
         <SocketProvider>
           <CallProvider>
-            <AuthenticatedShell>{children}</AuthenticatedShell>
+            <InlineWritingProvider>
+              <AuthenticatedShell>{children}</AuthenticatedShell>
+            </InlineWritingProvider>
           </CallProvider>
         </SocketProvider>
       </AvatarUrlProvider>

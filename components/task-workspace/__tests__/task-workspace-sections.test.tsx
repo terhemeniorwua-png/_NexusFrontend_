@@ -239,6 +239,7 @@ describe('Task workspace sections', () => {
         onSectionChange={vi.fn()}
         projectId="p1"
         projectName="Proj"
+        sections={['overview', 'subtasks', 'documents', 'attachments', 'development', 'discussion', 'progress', 'activity', 'time', 'design-review']}
         header={<div>Header</div>}
         assignees={baseTask.assignees}
         assignedBy="u1"
@@ -248,6 +249,8 @@ describe('Task workspace sections', () => {
         overdue={false}
         recentActivity={[]}
         onContactOwner={vi.fn()}
+        onReportBlocker={vi.fn()}
+        canReportBlocker={false}
       >
         <div>Body</div>
       </TaskWorkspaceLayout>,

@@ -285,3 +285,93 @@ export function orderTabsForType<T extends { key: string }>(
     .sort((a, b) => a.rank - b.rank || a.index - b.index)
     .map(({ tab }) => tab);
 }
+
+/** Task workspace section keys. Keep existing ids stable. */
+export type TaskWorkspaceSection =
+  | 'overview'
+  | 'subtasks'
+  | 'documents'
+  | 'attachments'
+  | 'development'
+  | 'discussion'
+  | 'progress'
+  | 'activity'
+  | 'time'
+  | 'design-review'
+  | 'operations';
+
+export const TASK_WORKSPACE_SECTION_LABELS: Record<TaskWorkspaceSection, string> = {
+  overview: 'Overview',
+  subtasks: 'Subtasks',
+  documents: 'Work documents',
+  attachments: 'Attachments',
+  development: 'Development',
+  discussion: 'Discussion',
+  progress: 'Progress updates',
+  activity: 'Activity',
+  time: 'Time tracking',
+  'design-review': 'Design review',
+  operations: 'Operations',
+};
+
+/** Today's order; also fallback for unknown/missing project type. */
+export const DEFAULT_TASK_WORKSPACE_SECTIONS: readonly TaskWorkspaceSection[] = [
+  'overview',
+  'subtasks',
+  'documents',
+  'attachments',
+  'development',
+  'discussion',
+  'progress',
+  'activity',
+  'time',
+  'design-review',
+];
+
+const TASK_WORKSPACE_SECTIONS_BY_TYPE: Partial<Record<ProjectType, readonly TaskWorkspaceSection[]>> = {
+  DESIGN: DEFAULT_TASK_WORKSPACE_SECTIONS,
+  OPERATIONS: [
+    'overview',
+    'subtasks',
+    'documents',
+    'attachments',
+    'development',
+    'discussion',
+    'progress',
+    'activity',
+    'time',
+    'operations',
+  ],
+};
+
+export interface TaskWorkspaceSectionOptions {
+  /** Keep design review visible when a task already has review data. */
+  hasExistingReview?: boolean;
+}
+
+/**
+ * Task workspace sections for a project type. Unknown/missing types keep today's
+ * behaviour. Design review is shown for DESIGN projects and for any task that
+ * already has a review so existing data is never hidden.
+ */
+export function taskWorkspaceSectionsForProject(
+  type: unknown,
+  options: TaskWorkspaceSectionOptions = {},
+): TaskWorkspaceSection[] {
+  const normalised = normaliseProjectType(type);
+  const knownType = typeof type === 'string' && (PROJECT_TYPES as readonly string[]).includes(type);
+  const base = knownType
+    ? (TASK_WORKSPACE_SECTIONS_BY_TYPE[normalised] ?? DEFAULT_TASK_WORKSPACE_SECTIONS.filter((section) => section !== 'design-review'))
+    : DEFAULT_TASK_WORKSPACE_SECTIONS;
+
+  const sections = [...base];
+  if (options.hasExistingReview && !sections.includes('design-review')) {
+    const operationsIndex = sections.indexOf('operations');
+    if (operationsIndex >= 0) {
+      sections.splice(operationsIndex, 0, 'design-review');
+    } else {
+      sections.push('design-review');
+    }
+  }
+  return sections;
+}

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Select } from '@/components/ui/Select';
+import { TASK_WORKSPACE_SECTION_LABELS } from '@/lib/project-type';
 import type { TaskActivityItem, TaskAssignee, TaskPersonRef } from '@/services/tasks';
 import { TaskWorkspaceSidebar, type WorkspaceSection } from './TaskWorkspaceSidebar';
 
@@ -21,6 +22,7 @@ export function TaskWorkspaceLayout({
   onSectionChange,
   projectId,
   projectName,
+  sections,
   header,
   children,
   assignees,
@@ -41,6 +43,7 @@ export function TaskWorkspaceLayout({
   onSectionChange: (s: WorkspaceSection) => void;
   projectId: string;
   projectName?: string;
+  sections: readonly WorkspaceSection[];
   header: ReactNode;
   children: ReactNode;
   assignees: TaskAssignee[];
@@ -51,82 +54,96 @@ export function TaskWorkspaceLayout({
   overdue: boolean;
   recentActivity: TaskActivityItem[];
   onContactOwner: () => void;
-  onReportBlocker?: () => void;
-  canReportBlocker?: boolean;
+  onReportBlocker: () => void;
+  canReportBlocker: boolean;
   timeTrackingEnabled?: boolean;
   totalTimeMinutes?: number;
   onLogTime?: () => void;
 }) {
   return (
-    <div className="flex min-h-[70vh] flex-col rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)]">
+    <div className="space-y-4">
       {header}
-      <div className="border-b border-[var(--color-border)] p-3 md:hidden">
+
+      <div className="lg:hidden">
         <Select
-          id="section-switcher"
+          id="task-workspace-section"
           label="Section"
           value={activeSection}
           onChange={(e) => onSectionChange(e.target.value as WorkspaceSection)}
-          options={[
-            { value: 'overview', label: 'Overview' },
-            { value: 'subtasks', label: 'Subtasks' },
-            { value: 'documents', label: 'Work documents' },
-            { value: 'attachments', label: 'Attachments' },
-            { value: 'development', label: 'Development' },
-            { value: 'discussion', label: 'Discussion' },
-            { value: 'progress', label: 'Progress updates' },
-            { value: 'activity', label: 'Activity' },
-            { value: 'time', label: 'Time tracking' },
-            { value: 'design-review', label: 'Design review' },
-          ]}
+          options={sections.map((section) => ({
+            value: section,
+            label: TASK_WORKSPACE_SECTION_LABELS[section],
+          }))}
         />
       </div>
-      <div className="grid flex-1 grid-cols-1 md:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_280px]">
-        <aside className="hidden border-r border-[var(--color-border)] p-3 md:block" aria-label="Workspace navigation">
-          <TaskWorkspaceSidebar active={activeSection} onSelect={onSectionChange} projectId={projectId} projectName={projectName} />
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[220px_minmax(0,1fr)_280px]">
+        <aside className="hidden lg:block">
+          <Card className="sticky top-4 p-3">
+            <TaskWorkspaceSidebar
+              active={activeSection}
+              onSelect={onSectionChange}
+              projectId={projectId}
+              projectName={projectName}
+              sections={sections}
+            />
+          </Card>
         </aside>
 
-        <main className="min-w-0 p-4 sm:p-5" aria-label="Task workspace content">
+        <main id="task-workspace-main" className="min-w-0">
           {children}
         </main>
 
-        <aside className="border-t border-[var(--color-border)] p-4 md:col-span-2 xl:col-span-1 xl:border-l xl:border-t-0" aria-label="Task context">
-          <div className="space-y-4">
-            <Card className="p-4">
-              <h2 className="mb-2 text-sm font-semibold">People</h2>
-              <dl className="space-y-2 text-sm">
-                <div><dt className="text-[var(--color-text-secondary)]">Assignee(s)</dt><dd>{assignees.length ? assignees.map((a) => a.user.name).join(', ') : '—'}</dd></div>
-                <div><dt className="text-[var(--color-text-secondary)]">Assigned by</dt><dd>{assignedBy ?? '—'}</dd></div>
-                <div><dt className="text-[var(--color-text-secondary)]">Reviewer</dt><dd>{reviewer?.name ?? '—'}</dd></div>
-              </dl>
-            </Card>
-            <Card className="p-4">
-              <h2 className="mb-2 text-sm font-semibold">Schedule</h2>
-              <dl className="space-y-2 text-sm">
-                <div><dt className="text-[var(--color-text-secondary)]">Start</dt><dd>{startDate ? new Date(startDate).toLocaleString() : '—'}</dd></div>
-                <div><dt className="text-[var(--color-text-secondary)]">Due</dt><dd>{dueDate ? new Date(dueDate).toLocaleString() : '—'} {overdue ? <span className="ml-1 text-[var(--color-danger)]">(Overdue)</span> : null}</dd></div>
-              </dl>
-            </Card>
-            <Card className="p-4">
-              <h2 className="mb-2 text-sm font-semibold">Time</h2>
-              {timeTrackingEnabled ? (
-                <p className="text-sm"><span className="text-[var(--color-text-secondary)]">Total logged: </span><span className="font-medium">{formatMinutes(totalTimeMinutes ?? 0)}</span></p>
-              ) : (
-                <p className="text-sm text-[var(--color-text-secondary)]">Time tracking is disabled for this workspace.</p>
-              )}
-            </Card>
-            <Card className="p-4">
-              <h2 className="mb-2 text-sm font-semibold">Recent activity</h2>
-              {recentActivity.length === 0 ? <p className="text-sm text-[var(--color-text-secondary)]">No recent activity.</p> : (
-                <ul className="space-y-2" role="list">
-                  {recentActivity.slice(0, 5).map((item) => (
-                    <li key={item.id} className="text-sm">
-                      <p className="font-medium">{item.action.replace(/[._]/g, ' ')}</p>
-                      <p className="text-xs text-[var(--color-text-secondary)]">{new Date(item.createdAt).toLocaleString()}</p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
+        <aside className="space-y-4 lg:sticky lg:top-4 lg:self-start">
+          <Card className="p-4">
+            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-text-secondary)]">Assigned to</p>
+            {assignees.length === 0 ? (
+              <p className="text-sm text-[var(--color-text-secondary)]">Unassigned</p>
+            ) : (
+              <ul className="space-y-1">
+                {assignees.map((a) => (
+                  <li key={a.userId} className="text-sm text-[var(--color-text-primary)]">{a.user.name}</li>
+                ))}
+              </ul>
+            )}
+            {assignedBy ? <p className="mt-2 text-xs text-[var(--color-text-secondary)]">Assigned by {assignedBy}</p> : null}
+            {reviewer ? <p className="mt-1 text-xs text-[var(--color-text-secondary)]">Reviewer: {reviewer.name}</p> : null}
+          </Card>
+
+          <Card className="p-4">
+            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-text-secondary)]">Dates</p>
+            <dl className="space-y-1 text-sm">
+              <div className="flex justify-between gap-2">
+                <dt className="text-[var(--color-text-secondary)]">Start</dt>
+                <dd>{startDate ? new Date(startDate).toLocaleDateString() : '—'}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[var(--color-text-secondary)]">Due</dt>
+                <dd className={overdue ? 'font-medium text-[var(--color-error)]' : ''}>
+                  {dueDate ? new Date(dueDate).toLocaleDateString() : '—'}
+                  {overdue ? ' (overdue)' : ''}
+                </dd>
+              </div>
+            </dl>
+          </Card>
+
+          <Card className="p-4">
+            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-text-secondary)]">Recent activity</p>
+            {recentActivity.length === 0 ? (
+              <p className="text-sm text-[var(--color-text-secondary)]">No recent activity.</p>
+            ) : (
+              <ul className="space-y-2" role="list">
+                {recentActivity.slice(0, 5).map((item) => (
+                  <li key={item.id} className="text-sm">
+                    <p className="font-medium">{item.action.replace(/[._]/g, ' ')}</p>
+                    <p className="text-xs text-[var(--color-text-secondary)]">{new Date(item.createdAt).toLocaleString()}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <div className="flex flex-col gap-2">
             <Card className="p-4">
               <h2 className="mb-2 text-sm font-semibold">Quick actions</h2>
               <div className="flex flex-col gap-2">
@@ -138,7 +155,7 @@ export function TaskWorkspaceLayout({
                   disabled={!timeTrackingEnabled || !onLogTime}
                   title={!timeTrackingEnabled ? 'Time tracking is disabled for this workspace' : 'Log time'}
                 >
-                  Log time
+                  {timeTrackingEnabled ? `Log time · ${formatMinutes(totalTimeMinutes ?? 0)}` : 'Log time'}
                 </Button>
                 <Button
                   size="sm"

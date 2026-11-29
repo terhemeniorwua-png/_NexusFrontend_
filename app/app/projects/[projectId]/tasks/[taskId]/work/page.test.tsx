@@ -70,10 +70,15 @@ vi.mock('@/services/tasks', () => ({
 
 vi.mock('@/services/projects', () => ({
   getProject: mocks.getProject,
+  listProjectMembers: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock('@/services/files', () => ({
   listFiles: mocks.listFiles,
+}));
+
+vi.mock('@/services/reviews', () => ({
+  listReviews: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
 }));
 
 vi.mock('@/services/dev-integrations', () => ({
@@ -140,6 +145,9 @@ vi.mock('@/components/task-workspace/TaskProgressTracker', () => ({ TaskProgress
 vi.mock('@/components/task-workspace/WorkDocuments', () => ({ WorkDocuments: () => null }));
 vi.mock('@/components/task-workspace/TaskTimeTracking', () => ({ TaskTimeTracking: () => null }));
 vi.mock('@/components/task-workspace/TaskDevelopment', () => ({ TaskDevelopment: () => null }));
+vi.mock('@/components/task-workspace/OperationsProcessPanel', () => ({ OperationsProcessPanel: () => <div data-testid="operations-process-panel" /> }));
+vi.mock('@/components/reviews/RequestDesignReviewDialog', () => ({ RequestDesignReviewDialog: () => null }));
+vi.mock('@/components/reviews/DesignReviewPanel', () => ({ DesignReviewPanel: () => null }));
 
 function workspaceData(status = 'IN_PROGRESS', parentTaskId: string | null = null) {
   const task = {

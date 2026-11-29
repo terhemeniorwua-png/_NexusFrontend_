@@ -5,7 +5,7 @@ import ReactMarkdown from 'react-markdown';
 import type { Components } from 'react-markdown';
 
 // [project:81dc204f-...] style source markers produced by the AI service.
-const CITE = /\[([a-z][a-z_]*):([0-9a-f][0-9a-f-]{7,})\]/gi;
+const CITE = /\[([a-z][a-z_]*):([a-z0-9][a-z0-9_-]{1,})\]/gi;
 
 // Edit to match the detail routes that exist in this app (see `ls app/app`).
 // A type missing from this map renders as a plain, non-clickable chip.

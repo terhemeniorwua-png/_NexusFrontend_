@@ -41,17 +41,26 @@ export type AnalysisFeature =
   | 'TRANSLATION';
 
 export interface WritingSuggestion {
+  id?: string;
   type: string;
+  category?: string;
+  severity?: 'INFO' | 'WARNING' | 'ERROR' | string;
+  message?: string;
   original: string;
   suggestion: string;
+  replacement?: string;
   explanation?: string;
+  offset?: number;
+  length?: number;
 }
 
 export interface AnalyzeTextResponse {
   text: string;
+  sessionId?: string;
   suggestions: WritingSuggestion[];
   summary: string | null | undefined;
   rewrite: string | null | undefined;
+  detectedTone?: string | null;
   message: string;
 }
 
@@ -153,14 +162,20 @@ export async function analyzeText(
   const supported = ['SPELLING', 'GRAMMAR', 'PUNCTUATION', 'CLARITY', 'VOCABULARY', 'TONE', 'STYLE'];
   const backendFeatures = features.filter((f) => supported.includes(f));
   const data = await authed<{
+    sessionId?: string;
     suggestions: {
+      id?: string;
       category: string;
+      severity?: string;
+      message?: string;
       original: string;
       replacement: string;
+      offset?: number;
+      length?: number;
       explanation?: string;
-      message?: string;
     }[];
     summary?: string | null;
+    detectedTone?: string | null;
   }>('/ai/writing/analyze', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -171,14 +186,23 @@ export async function analyzeText(
   });
   return {
     text,
-    suggestions: data.suggestions.map((s) => ({
+    sessionId: data.sessionId,
+    suggestions: (data.suggestions ?? []).map((s) => ({
+      id: s.id,
       type: s.category,
+      category: s.category,
+      severity: s.severity,
+      message: s.message,
       original: s.original,
       suggestion: s.replacement,
+      replacement: s.replacement,
       explanation: s.explanation ?? s.message,
+      offset: s.offset,
+      length: s.length,
     })),
     summary: data.summary ?? null,
     rewrite: null,
+    detectedTone: data.detectedTone ?? null,
     message: 'ok',
   };
 }

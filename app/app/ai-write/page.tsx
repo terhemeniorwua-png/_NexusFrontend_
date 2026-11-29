@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -13,6 +13,13 @@ import { Spinner } from '@/components/ui/Spinner';
 import { Textarea } from '@/components/ui/Textarea';
 import { AiStatusBanner } from '@/components/ai/AiStatusBanner';
 import { ApiRequestError } from '@/lib/api';
+import {
+  getInlineWritingState,
+  setInlineWritingState,
+  subscribeInlineWritingState,
+  type InlineWritingState,
+} from '@/lib/inline-writing';
+import { useWorkspaceContext } from '@/providers/WorkspaceProvider';
 import { analyzeText, type AnalysisFeature, type WritingSuggestion } from '@/services/ai';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -34,7 +41,7 @@ const FEATURE_OPTIONS: Array<{ value: AnalysisFeature; label: string; descriptio
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-interface NexusWriteResult {
+interface PiteronWriteResult {
   suggestions: WritingSuggestion[];
   summary: string | null | undefined;
   rewrite: string | null | undefined;
@@ -43,17 +50,18 @@ interface NexusWriteResult {
   analysedRange: { start: number; end: number };
 }
 
-function isNexusWriteResult(value: unknown): value is NexusWriteResult {
+function isPiteronWriteResult(value: unknown): value is PiteronWriteResult {
   return (
     typeof value === 'object' &&
     value !== null &&
-    Array.isArray((value as NexusWriteResult).suggestions)
+    Array.isArray((value as PiteronWriteResult).suggestions)
   );
 }
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
-export default function NexusWritePage() {
+export default function PiteronWritePage() {
+  const { user } = useWorkspaceContext();
   const [text, setText] = useState('');
   const [features, setFeatures] = useState<AnalysisFeature[]>(['GRAMMAR', 'SPELLING']);
   const [loading, setLoading] = useState(false);
@@ -65,7 +73,11 @@ export default function NexusWritePage() {
   >({});
   const [applyError, setApplyError] = useState<string | null>(null);
   const [applySuccess, setApplySuccess] = useState<string | null>(null);
-  const [result, setResult] = useState<NexusWriteResult | null>(null);
+  const [result, setResult] = useState<PiteronWriteResult | null>(null);
+  const subscribeInline = useCallback((onStoreChange: () => void) => subscribeInlineWritingState(onStoreChange), []);
+  const getInlineSnapshot = useCallback(() => getInlineWritingState(user?.id ?? null), [user?.id]);
+  const getInlineServerSnapshot = useCallback((): InlineWritingState => 'unasked', []);
+  const inlineWritingState = useSyncExternalStore(subscribeInline, getInlineSnapshot, getInlineServerSnapshot);
 
   const hasSelection = selection.end > selection.start;
   const acceptedCount = Object.values(suggestionStates).filter(
@@ -82,7 +94,7 @@ export default function NexusWritePage() {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw);
-      if (isNexusWriteResult(parsed)) {
+      if (isPiteronWriteResult(parsed)) {
         // Hydrate persisted results from localStorage on first client render. This is the
         // intended one-off synchronization with an external store, not a cascading render.
         // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -254,11 +266,44 @@ export default function NexusWritePage() {
   return (
     <PageContainer>
       <PageHeader
-        title="Nexus Write"
+        title="PITERON Write"
         description="Writing assistance — grammar, spelling, clarity, tone, summaries, rewrites, and translation."
       />
 
       <AiStatusBanner className="mb-4" />
+
+      <Card className="mb-4 p-4">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium text-[var(--color-text-primary)]">Inline writing check</p>
+            <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
+              Check your writing as you type? Text you type in the field is sent to PITERON AI to find mistakes.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={inlineWritingState === 'on'}
+            aria-label="Inline writing check"
+            onClick={() => {
+              const userId = user?.id ?? null;
+              const next = inlineWritingState === 'on' ? 'off' : 'on';
+              setInlineWritingState(userId, next);
+            }}
+            className={[
+              'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors',
+              inlineWritingState === 'on' ? 'bg-[var(--color-primary)]' : 'bg-[var(--color-border-strong,var(--color-border))]',
+            ].join(' ')}
+          >
+            <span
+              className={[
+                'inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform',
+                inlineWritingState === 'on' ? 'translate-x-5' : 'translate-x-1',
+              ].join(' ')}
+            />
+          </button>
+        </div>
+      </Card>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Left — Input */}

@@ -5,7 +5,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import NexusWritePage from './page';
+import PiteronWritePage from './page';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -16,11 +16,15 @@ vi.mock('@/services/ai', () => ({
   analyzeText: vi.fn(),
   getAiHealth: vi.fn(),
 }));
+
+vi.mock('@/providers/WorkspaceProvider', () => ({
+  useWorkspaceContext: () => ({ user: { id: 'u1' } }),
+}));
 import { analyzeText, getAiHealth, type AiHealthStatus } from '@/services/ai';
 const mockAnalyze = vi.mocked(analyzeText);
 const mockGetAiHealth = vi.mocked(getAiHealth);
 
-describe('NexusWritePage', () => {
+describe('PiteronWritePage', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     mockAnalyze.mockResolvedValue({
@@ -38,9 +42,9 @@ describe('NexusWritePage', () => {
     } as AiHealthStatus);
   });
 
-  it('renders the Nexus Write heading', () => {
-    render(<NexusWritePage />);
-    expect(screen.getByRole('heading', { name: 'Nexus Write', level: 1 })).toBeInTheDocument();
+  it('renders the PITERON Write heading', () => {
+    render(<PiteronWritePage />);
+    expect(screen.getByRole('heading', { name: 'PITERON Write', level: 1 })).toBeInTheDocument();
   });
 
   it('shows no banner when the AI provider is healthy', () => {
@@ -49,7 +53,7 @@ describe('NexusWritePage', () => {
       status: 'up',
       latencyMs: 10,
     } as AiHealthStatus);
-    render(<NexusWritePage />);
+    render(<PiteronWritePage />);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -59,7 +63,7 @@ describe('NexusWritePage', () => {
       status: 'down',
       latencyMs: 0,
     } as AiHealthStatus);
-    render(<NexusWritePage />);
+    render(<PiteronWritePage />);
     expect(
       await screen.findByText('AI is not enabled on this server.'),
     ).toBeInTheDocument();
@@ -71,7 +75,7 @@ describe('NexusWritePage', () => {
       status: 'down',
       latencyMs: 0,
     } as AiHealthStatus);
-    render(<NexusWritePage />);
+    render(<PiteronWritePage />);
     expect(
       await screen.findByText('The AI service is temporarily unavailable.'),
     ).toBeInTheDocument();
@@ -79,33 +83,33 @@ describe('NexusWritePage', () => {
 
   it('shows "temporarily unavailable" when the health request fails', async () => {
     mockGetAiHealth.mockRejectedValue(new Error('network down'));
-    render(<NexusWritePage />);
+    render(<PiteronWritePage />);
     expect(
       await screen.findByText('The AI service is temporarily unavailable.'),
     ).toBeInTheDocument();
   });
 
   it('renders feature checkboxes', () => {
-    render(<NexusWritePage />);
+    render(<PiteronWritePage />);
     expect(screen.getByRole('checkbox', { name: 'Grammar' })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Spelling' })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Summarise' })).toBeInTheDocument();
   });
 
   it('Grammar and Spelling are checked by default', () => {
-    render(<NexusWritePage />);
+    render(<PiteronWritePage />);
     expect(screen.getByRole('checkbox', { name: 'Grammar' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Spelling' })).toBeChecked();
   });
 
   it('Analyse button is disabled when text is empty', () => {
-    render(<NexusWritePage />);
+    render(<PiteronWritePage />);
     expect(screen.getByRole('button', { name: 'Analyse' })).toBeDisabled();
   });
 
   it('calls analyzeText with text and selected features', async () => {
     const user = userEvent.setup();
-    render(<NexusWritePage />);
+    render(<PiteronWritePage />);
 
     const textarea = screen.getByRole('textbox', { name: 'Text to analyse' });
     await user.type(textarea, 'Hello world');
@@ -119,7 +123,7 @@ describe('NexusWritePage', () => {
 
   it('shows the service message after analysis', async () => {
     const user = userEvent.setup();
-    render(<NexusWritePage />);
+    render(<PiteronWritePage />);
 
     await user.type(screen.getByRole('textbox', { name: 'Text to analyse' }), 'Hello world');
     await user.click(screen.getByRole('button', { name: 'Analyse' }));
@@ -128,7 +132,7 @@ describe('NexusWritePage', () => {
   });
 
   it('shows empty state before analysis', () => {
-    render(<NexusWritePage />);
+    render(<PiteronWritePage />);
     expect(screen.getByText('No analysis yet')).toBeInTheDocument();
   });
 
@@ -136,7 +140,7 @@ describe('NexusWritePage', () => {
     const { ApiRequestError } = await import('@/lib/api');
     mockAnalyze.mockRejectedValue(new ApiRequestError('Service unavailable', 503));
     const user = userEvent.setup();
-    render(<NexusWritePage />);
+    render(<PiteronWritePage />);
 
     await user.type(screen.getByRole('textbox', { name: 'Text to analyse' }), 'Test');
     await user.click(screen.getByRole('button', { name: 'Analyse' }));
@@ -155,7 +159,7 @@ describe('NexusWritePage', () => {
       message: 'Analysis complete.',
     });
     const user = userEvent.setup();
-    render(<NexusWritePage />);
+    render(<PiteronWritePage />);
 
     const textarea = screen.getByRole('textbox', { name: 'Text to analyse' });
     await user.type(textarea, 'helo world');
@@ -181,7 +185,7 @@ describe('NexusWritePage', () => {
       message: 'Analysis complete.',
     });
     const user = userEvent.setup();
-    render(<NexusWritePage />);
+    render(<PiteronWritePage />);
 
     const textarea = screen.getByRole('textbox', { name: 'Text to analyse' });
     await user.type(textarea, 'helo world');
@@ -195,7 +199,7 @@ describe('NexusWritePage', () => {
 
   it('sends only the selected text when selection-only is enabled', async () => {
     const user = userEvent.setup();
-    render(<NexusWritePage />);
+    render(<PiteronWritePage />);
 
     const textarea = screen.getByRole('textbox', { name: 'Text to analyse' }) as HTMLTextAreaElement;
     await user.type(textarea, 'Keep this. fixme here.');

@@ -57,7 +57,7 @@ describe('InlineWritingProvider', () => {
 
   it('on state triggers one debounced request', async () => {
     localStorage.setItem('piteron-inline-writing-v1:u1', 'on');
-    mockAnalyzeText.mockResolvedValue({ text: 'helloo', suggestions: [], summary: null, rewrite: null, message: 'ok' } as any);
+    mockAnalyzeText.mockResolvedValue({ text: 'helloo', suggestions: [], summary: null, rewrite: null, message: 'ok' } as unknown as Awaited<ReturnType<typeof analyzeText>>);
     setup(<input aria-label="Name" />);
     const input = screen.getByLabelText('Name') as HTMLInputElement;
     input.focus();
@@ -91,7 +91,7 @@ describe('InlineWritingProvider', () => {
       summary: null,
       rewrite: null,
       message: 'ok',
-    } as any);
+    } as unknown as Awaited<ReturnType<typeof analyzeText>>);
     setup(<input aria-label="Name" onChange={onChange} />);
     const input = screen.getByLabelText('Name') as HTMLInputElement;
     input.focus();
@@ -117,8 +117,8 @@ describe('InlineWritingProvider', () => {
         text: 'helloo',
         suggestions: [{ id: '1', type: 'SPELLING', category: 'SPELLING', original: 'helloo', suggestion: 'hello', offset: 0, length: 6 }],
         summary: null, rewrite: null, message: 'ok',
-      } as any)
-      .mockResolvedValueOnce({ text: 'hello', suggestions: [], summary: null, rewrite: null, message: 'ok' } as any);
+      } as unknown as Awaited<ReturnType<typeof analyzeText>>)
+      .mockResolvedValueOnce({ text: 'hello', suggestions: [], summary: null, rewrite: null, message: 'ok' } as unknown as Awaited<ReturnType<typeof analyzeText>>);
     setup(<input aria-label="Name" />);
     const input = screen.getByLabelText('Name') as HTMLInputElement;
     input.focus();
@@ -133,10 +133,10 @@ describe('InlineWritingProvider', () => {
 
   it('ignores stale requests', async () => {
     localStorage.setItem('piteron-inline-writing-v1:u1', 'on');
-    let resolveFirst: (v: any) => void = () => {};
+    let resolveFirst: (v: Awaited<ReturnType<typeof analyzeText>>) => void = () => {};
     mockAnalyzeText
       .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
-      .mockResolvedValueOnce({ text: 'good', suggestions: [], summary: null, rewrite: null, message: 'ok' } as any);
+      .mockResolvedValueOnce({ text: 'good', suggestions: [], summary: null, rewrite: null, message: 'ok' } as unknown as Awaited<ReturnType<typeof analyzeText>>);
     setup(<input aria-label="Name" />);
     const input = screen.getByLabelText('Name') as HTMLInputElement;
     input.focus();

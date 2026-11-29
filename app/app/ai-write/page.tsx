@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -74,13 +74,10 @@ export default function PiteronWritePage() {
   const [applyError, setApplyError] = useState<string | null>(null);
   const [applySuccess, setApplySuccess] = useState<string | null>(null);
   const [result, setResult] = useState<PiteronWriteResult | null>(null);
-  const [inlineWritingState, setInlineWritingStateValue] = useState<InlineWritingState>('unasked');
-
-  useEffect(() => {
-    const userId = user?.id ?? null;
-    setInlineWritingStateValue(getInlineWritingState(userId));
-    return subscribeInlineWritingState(() => setInlineWritingStateValue(getInlineWritingState(userId)));
-  }, [user?.id]);
+  const subscribeInline = useCallback((onStoreChange: () => void) => subscribeInlineWritingState(onStoreChange), []);
+  const getInlineSnapshot = useCallback(() => getInlineWritingState(user?.id ?? null), [user?.id]);
+  const getInlineServerSnapshot = useCallback((): InlineWritingState => 'unasked', []);
+  const inlineWritingState = useSyncExternalStore(subscribeInline, getInlineSnapshot, getInlineServerSnapshot);
 
   const hasSelection = selection.end > selection.start;
   const acceptedCount = Object.values(suggestionStates).filter(
@@ -292,7 +289,6 @@ export default function PiteronWritePage() {
               const userId = user?.id ?? null;
               const next = inlineWritingState === 'on' ? 'off' : 'on';
               setInlineWritingState(userId, next);
-              setInlineWritingStateValue(next);
             }}
             className={[
               'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors',

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/Button';
 import { ApiRequestError } from '@/lib/api';
@@ -118,7 +118,7 @@ function getMirrorStyle(field: EligibleField): CSSProperties {
     color: 'transparent',
     pointerEvents: 'none',
     zIndex: 2147483000,
-    scrollbarWidth: 'none' as any,
+    scrollbarWidth: 'none' as unknown as CSSProperties['scrollbarWidth'],
   };
 }
 
@@ -178,7 +178,10 @@ function rangesToNodes(text: string, suggestions: ActiveSuggestion[], onClick: (
 export function InlineWritingProvider({ children }: { children?: React.ReactNode }) {
   const { user } = useWorkspaceContext();
   const userId = user?.id ?? null;
-  const [state, setState] = useState<InlineWritingState>(() => getInlineWritingState(user?.id ?? null));
+  const subscribe = useCallback((onStoreChange: () => void) => subscribeInlineWritingState(onStoreChange), []);
+  const getSnapshot = useCallback(() => getInlineWritingState(userId), [userId]);
+  const getServerSnapshot = useCallback((): InlineWritingState => 'unasked', []);
+  const state = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const [promptField, setPromptField] = useState<EligibleField | null>(null);
   const [promptPos, setPromptPos] = useState<{ top: number; left: number } | null>(null);
   const [activeField, setActiveField] = useState<EligibleField | null>(null);
@@ -199,15 +202,12 @@ export function InlineWritingProvider({ children }: { children?: React.ReactNode
   const stateRef = useRef<InlineWritingState>(state);
   const promptShownRef = useRef(false);
 
-  activeFieldRef.current = activeField;
-  dismissedRef.current = dismissed;
-  suggestionsRef.current = suggestions;
-  stateRef.current = state;
-
-  useEffect(() => {
-    setState(getInlineWritingState(userId));
-    return subscribeInlineWritingState(() => setState(getInlineWritingState(userId)));
-  }, [userId]);
+  useLayoutEffect(() => {
+    activeFieldRef.current = activeField;
+    dismissedRef.current = dismissed;
+    suggestionsRef.current = suggestions;
+    stateRef.current = state;
+  }, [activeField, dismissed, suggestions, state]);
 
   const clearOverlay = useCallback(() => {
     setSuggestions([]);
@@ -239,13 +239,11 @@ export function InlineWritingProvider({ children }: { children?: React.ReactNode
 
   const enable = useCallback(() => {
     setInlineWritingState(userId, 'on');
-    setState('on');
     closePrompt();
   }, [closePrompt, userId]);
 
   const decline = useCallback(() => {
     setInlineWritingState(userId, 'off');
-    setState('off');
     closePrompt();
   }, [closePrompt, userId]);
 
@@ -394,15 +392,23 @@ export function InlineWritingProvider({ children }: { children?: React.ReactNode
     };
   }, [cancelPending, clearOverlay, openPromptFor, scheduleCheck, syncRect]);
 
+  const [prevState, setPrevState] = useState(state);
+  if (prevState !== state) {
+    setPrevState(state);
+    if (state !== 'on') {
+      if (suggestions.length > 0) setSuggestions([]);
+      if (popover) setPopover(null);
+    }
+  }
+
   useEffect(() => {
     if (state === 'on' && activeFieldRef.current && isEligibleField(activeFieldRef.current) && document.activeElement === activeFieldRef.current) {
       scheduleCheck(activeFieldRef.current);
     }
     if (state !== 'on') {
       cancelPending();
-      clearOverlay();
     }
-  }, [state, cancelPending, clearOverlay, scheduleCheck]);
+  }, [state, cancelPending, scheduleCheck]);
 
   useEffect(() => {
     const field = activeField;
@@ -528,6 +534,7 @@ export function InlineWritingProvider({ children }: { children?: React.ReactNode
                   minWidth: activeField instanceof HTMLTextAreaElement ? undefined : '100%',
                 }}
               >
+                {/* eslint-disable-next-line react-hooks/refs -- callback, not a ref access */}
                 {rangesToNodes(activeField.value.slice(0, MAX_TEXT_LENGTH), visibleSuggestions, onUnderlineClick)}
                 {activeField instanceof HTMLTextAreaElement && activeField.value.endsWith('\n') ? <span>{'\u200b'}</span> : null}
               </div>

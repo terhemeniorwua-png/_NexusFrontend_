@@ -3,7 +3,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { analyzeText, approveAiAction, queryAI } from '../ai';
+import { analyzeText, approveAiAction, approveProposal, getProposal, queryAI, rejectProposal } from '../ai';
 
 function ok(data: unknown, status = 200) {
   return new Response(JSON.stringify({ success: true, data }), {
@@ -77,5 +77,61 @@ describe('approveAiAction', () => {
         body: expect.stringContaining('"actionType":"CREATE_TASK"'),
       }),
     );
+  });
+});
+
+describe('proposal routes', () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  it('approveProposal calls approve then execute in order', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(ok({ id: 'p1', status: 'APPROVED' }))
+      .mockResolvedValueOnce(ok({ id: 'p1', status: 'EXECUTED', executionResult: { projectId: 'proj-1' } }));
+
+    const result = await approveProposal('p1');
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/backend/ai/actions/proposals/p1/approve');
+    expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/backend/ai/actions/proposals/p1/execute');
+    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).method).toBe('POST');
+    expect((fetchMock.mock.calls[1]?.[1] as RequestInit).method).toBe('POST');
+    expect(result.status).toBe('EXECUTED');
+  });
+
+  it('rejectProposal calls reject route', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      ok({ id: 'p1', status: 'REJECTED' }),
+    );
+    const result = await rejectProposal('p1');
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/backend/ai/actions/proposals/p1/reject',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(result.status).toBe('REJECTED');
+  });
+
+  it('getProposal calls proposal route', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      ok({ id: 'p1', status: 'EXECUTED' }),
+    );
+    const result = await getProposal('p1');
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/backend/ai/actions/proposals/p1',
+      expect.objectContaining({ method: 'GET' }),
+    );
+    expect(result.status).toBe('EXECUTED');
+  });
+
+  it('queryAI passes through proposals array', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      ok({
+        answer: 'ok',
+        references: [],
+        conversationId: 'c1',
+        proposals: [{ id: 'p1', actionType: 'CREATE_PROJECT', summary: 's', payload: { name: 'N', key: 'K' }, status: 'PROPOSED', expiresAt: '2026-01-01T00:00:00.000Z' }],
+      }),
+    );
+    const res = await queryAI('create project', 'ws-1');
+    expect(res.proposals?.[0]?.actionType).toBe('CREATE_PROJECT');
   });
 });

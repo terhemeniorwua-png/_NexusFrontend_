@@ -12,6 +12,7 @@ import { usePermissions } from '@/providers/ProjectPermissionsProvider';
 import { useWorkspaceContext } from '@/providers/WorkspaceProvider';
 import { ApiRequestError } from '@/lib/api';
 import { getProject, type ProjectSummary } from '@/services/projects';
+import { taskWorkspaceSectionsForProject } from '@/lib/project-type';
 import {
   addComment,
   addTaskProgressUpdate,
@@ -55,6 +56,7 @@ import { TaskProgressTracker } from '@/components/task-workspace/TaskProgressTra
 import { WorkDocuments } from '@/components/task-workspace/WorkDocuments';
 import { TaskTimeTracking } from '@/components/task-workspace/TaskTimeTracking';
 import { TaskDevelopment } from '@/components/task-workspace/TaskDevelopment';
+import { OperationsProcessPanel } from '@/components/task-workspace/OperationsProcessPanel';
 import type { WorkspaceSection } from '@/components/task-workspace/TaskWorkspaceSidebar';
 import {
   listProjectRepositories,
@@ -71,14 +73,26 @@ import { listReviews, type ReviewView } from '@/services/reviews';
 import { RequestDesignReviewDialog } from '@/components/reviews/RequestDesignReviewDialog';
 import { DesignReviewPanel } from '@/components/reviews/DesignReviewPanel';
 
-const SECTIONS: WorkspaceSection[] = ['overview', 'subtasks', 'documents', 'attachments', 'development', 'discussion', 'progress', 'activity', 'time', 'design-review'];
+const ALL_WORKSPACE_SECTIONS: WorkspaceSection[] = [
+  'overview',
+  'subtasks',
+  'documents',
+  'attachments',
+  'development',
+  'discussion',
+  'progress',
+  'activity',
+  'time',
+  'design-review',
+  'operations',
+];
 
 function parseSection(hash: string, search: string): WorkspaceSection {
   const h = hash.replace(/^#/, '').toLowerCase();
-  if (SECTIONS.includes(h as WorkspaceSection)) return h as WorkspaceSection;
+  if (ALL_WORKSPACE_SECTIONS.includes(h as WorkspaceSection)) return h as WorkspaceSection;
   const params = new URLSearchParams(search);
   const q = (params.get('section') || '').toLowerCase();
-  if (SECTIONS.includes(q as WorkspaceSection)) return q as WorkspaceSection;
+  if (ALL_WORKSPACE_SECTIONS.includes(q as WorkspaceSection)) return q as WorkspaceSection;
   return 'overview';
 }
 
@@ -146,6 +160,7 @@ export default function TaskWorkPage() {
   const [designReview, setDesignReview] = useState<ReviewView | null>(null);
   const [designReviewLoading, setDesignReviewLoading] = useState(false);
   const [designReviewError, setDesignReviewError] = useState<string | null>(null);
+  const [designReviewChecked, setDesignReviewChecked] = useState(false);
   const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
   const [showRequestDialog, setShowRequestDialog] = useState(false);
 
@@ -174,6 +189,9 @@ export default function TaskWorkPage() {
     setLoading(true);
     setError(null);
     setNotFound(false);
+    setDesignReview(null);
+    setDesignReviewChecked(false);
+    setDesignReviewError(null);
     try {
       const [ws, proj] = await Promise.all([
         getTaskWorkspace(activeWorkspaceId, projectId, taskId),
@@ -195,6 +213,7 @@ export default function TaskWorkPage() {
     }
   }, [activeWorkspaceId, projectId, taskId]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- async workspace bootstrap
   useEffect(() => { void loadWorkspace(); }, [loadWorkspace]);
 
   const loadComments = useCallback(async () => {
@@ -291,11 +310,19 @@ export default function TaskWorkPage() {
       setDesignReviewError(e instanceof ApiRequestError ? e.message : 'Failed to load design review.');
     } finally {
       setDesignReviewLoading(false);
+      setDesignReviewChecked(true);
     }
   }, [activeWorkspaceId, projectId, taskId]);
 
   useEffect(() => {
+    if (!workspaceData || !activeWorkspaceId || designReviewChecked) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async review prefetch
+    void loadDesignReview();
+  }, [workspaceData, activeWorkspaceId, designReviewChecked, loadDesignReview]);
+
+  useEffect(() => {
     if (!workspaceData || !activeWorkspaceId) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async section data loads
     if (section === 'discussion') void loadComments();
     if (section === 'attachments') void loadFiles();
     if (section === 'activity') void loadActivity(true);
@@ -307,11 +334,23 @@ export default function TaskWorkPage() {
 
   useEffect(() => {
     if (!workspaceData || !activeWorkspaceId || !timeTrackingEnabled) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async time entry load
     void loadTimeEntries();
   }, [workspaceData, activeWorkspaceId, timeTrackingEnabled, loadTimeEntries]);
 
   const task = workspaceData?.task;
   const isAssignee = useMemo(() => Boolean(currentUserId && task?.assignees.some((a) => a.userId === currentUserId)), [currentUserId, task]);
+  const workspaceSections = useMemo(
+    () => taskWorkspaceSectionsForProject(project?.type, { hasExistingReview: Boolean(designReview) || !designReviewChecked }),
+    [project?.type, designReview, designReviewChecked],
+  );
+
+  useEffect(() => {
+    if (workspaceSections.length > 0 && !workspaceSections.includes(section)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clamp invalid section
+      updateSection('overview');
+    }
+  }, [workspaceSections, section, updateSection]);
 
   if (!activeWorkspaceId) {
     return <Card className="m-6 p-5"><p className="text-sm text-[var(--color-text-secondary)]">Select a workspace to continue.</p></Card>;
@@ -709,6 +748,18 @@ export default function TaskWorkPage() {
         />
       </div>
     );
+  } else if (section === 'operations') {
+    sectionContent = (
+      <OperationsProcessPanel
+        workspaceId={activeWorkspaceId}
+        projectId={projectId}
+        taskId={taskId}
+        dueDate={task.dueDate ?? workspaceData.schedule.dueDate}
+        assignees={task.assignees}
+        canUpdate={can('task.update')}
+        canCreate={can('task.create')}
+      />
+    );
   }
 
   const canLogTime = isAssignee || can('task.update');
@@ -720,6 +771,7 @@ export default function TaskWorkPage() {
         onSectionChange={updateSection}
         projectId={projectId}
         projectName={project?.name}
+        sections={workspaceSections}
         header={header}
         assignees={task.assignees}
         assignedBy={workspaceData.people.assignedBy}

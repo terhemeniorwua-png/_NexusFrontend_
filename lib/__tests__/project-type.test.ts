@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PROJECT_TYPE,
   DEFAULT_PROJECT_TAB_ORDER,
+  DEFAULT_TASK_WORKSPACE_SECTIONS,
   normaliseProjectType,
   orderTabsForType,
   PROJECT_TYPE_STARTERS,
   PROJECT_TYPES,
   PROJECT_TYPE_LABELS,
   projectTypeLabel,
+  taskWorkspaceSectionsForProject,
 } from '@/lib/project-type';
 
 describe('project type contract', () => {
@@ -134,5 +136,49 @@ describe('orderTabsForType', () => {
     expect(keys(orderTabsForType(tabs, 'OPERATIONS'))).toEqual([
       'overview', 'tasks', 'activity', 'code', 'sprints',
     ]);
+  });
+});
+
+describe('taskWorkspaceSectionsForProject', () => {
+  it('keeps today\'s behavior for unknown or missing project types', () => {
+    expect(taskWorkspaceSectionsForProject(undefined)).toEqual(DEFAULT_TASK_WORKSPACE_SECTIONS);
+    expect(taskWorkspaceSectionsForProject(null)).toEqual(DEFAULT_TASK_WORKSPACE_SECTIONS);
+    expect(taskWorkspaceSectionsForProject('LEGACY')).toEqual(DEFAULT_TASK_WORKSPACE_SECTIONS);
+  });
+
+  it('shows design-review for DESIGN projects', () => {
+    expect(taskWorkspaceSectionsForProject('DESIGN')).toContain('design-review');
+  });
+
+  it('shows operations section only for OPERATIONS projects', () => {
+    expect(taskWorkspaceSectionsForProject('OPERATIONS')).toEqual([
+      'overview',
+      'subtasks',
+      'documents',
+      'attachments',
+      'development',
+      'discussion',
+      'progress',
+      'activity',
+      'time',
+      'operations',
+    ]);
+    for (const type of PROJECT_TYPES.filter((t) => t !== 'OPERATIONS')) {
+      expect(taskWorkspaceSectionsForProject(type)).not.toContain('operations');
+    }
+  });
+
+  it('hides design-review for non-DESIGN known types unless task already has a review', () => {
+    for (const type of PROJECT_TYPES.filter((t) => t !== 'DESIGN')) {
+      expect(taskWorkspaceSectionsForProject(type)).not.toContain('design-review');
+      expect(taskWorkspaceSectionsForProject(type, { hasExistingReview: true })).toContain('design-review');
+    }
+  });
+
+  it('keeps existing review visible for OPERATIONS projects', () => {
+    const sections = taskWorkspaceSectionsForProject('OPERATIONS', { hasExistingReview: true });
+    expect(sections).toContain('operations');
+    expect(sections).toContain('design-review');
+    expect(sections.indexOf('design-review')).toBeLessThan(sections.indexOf('operations'));
   });
 });

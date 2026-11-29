@@ -18,11 +18,14 @@ import { Textarea } from '@/components/ui/Textarea';
 import { useWorkspaceContext } from '@/providers/WorkspaceProvider';
 import { AccessState } from '@/components/shared/AccessState';
 import { ApiRequestError } from '@/lib/api';
+import { effectiveWorkspaceRole } from '@/lib/permissions';
+import { OPERATIONS_REQUEST_FORM_TEMPLATE } from '@/lib/ops-starter';
 import {
   listForms,
   createForm,
   updateForm,
   deleteForm,
+  addFormField,
   type FormSummary,
   type FormStatus,
 } from '@/services/forms';
@@ -52,24 +55,40 @@ interface CreateFormState {
   title: string;
   description: string;
   isPublic: boolean;
+  templateId: '' | 'operations-request';
 }
 
 interface CreateFormModalProps {
   saving: boolean;
   error: string | null;
+  canCreateForms: boolean;
   onSubmit: (s: CreateFormState) => void;
   onCancel: () => void;
 }
 
-function CreateFormModal({ saving, error, onSubmit, onCancel }: CreateFormModalProps) {
+function CreateFormModal({ saving, error, canCreateForms, onSubmit, onCancel }: CreateFormModalProps) {
   const [form, setForm] = useState<CreateFormState>({
     title: '',
     description: '',
     isPublic: false,
+    templateId: '',
   });
 
   function set<K extends keyof CreateFormState>(key: K, value: CreateFormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  function handleTemplateChange(templateId: '' | 'operations-request') {
+    if (templateId === OPERATIONS_REQUEST_FORM_TEMPLATE.id) {
+      setForm((prev) => ({
+        ...prev,
+        templateId,
+        title: OPERATIONS_REQUEST_FORM_TEMPLATE.title,
+        description: OPERATIONS_REQUEST_FORM_TEMPLATE.description,
+      }));
+      return;
+    }
+    setForm((prev) => ({ ...prev, templateId: '' }));
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -80,6 +99,19 @@ function CreateFormModal({ saving, error, onSubmit, onCancel }: CreateFormModalP
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       {error && <Alert variant="error">{error}</Alert>}
+
+      {canCreateForms && (
+        <Select
+          id="cf-template"
+          label="Start from template"
+          value={form.templateId}
+          onChange={(e) => handleTemplateChange(e.target.value as '' | 'operations-request')}
+          options={[
+            { value: '', label: 'Blank form' },
+            { value: OPERATIONS_REQUEST_FORM_TEMPLATE.id, label: OPERATIONS_REQUEST_FORM_TEMPLATE.label },
+          ]}
+        />
+      )}
 
       <Input
         id="cf-title"
@@ -201,6 +233,10 @@ export default function FormsPage() {
   const { activeWorkspace, user } = useWorkspaceContext();
   const workspaceId = activeWorkspace?.id ?? '';
   const currentUserId = user?.id ?? '';
+  const workspaceRole = activeWorkspace
+    ? effectiveWorkspaceRole(activeWorkspace.type, activeWorkspace.role, activeWorkspace.organizationRole)
+    : null;
+  const canCreateForms = workspaceRole === 'OWNER' || workspaceRole === 'PROJECT_MANAGER' || workspaceRole === 'MEMBER';
 
   const [loading, setLoading] = useState(true);
   const [accessError, setAccessError] = useState<number | null>(null);
@@ -274,7 +310,6 @@ export default function FormsPage() {
         description: state.description.trim() || null,
         isPublic: state.isPublic,
       });
-      // Add to list if status filter matches
       const newSummary: FormSummary = {
         id: created.id, workspaceId: created.workspaceId, createdById: created.createdById,
         title: created.title, description: created.description, status: created.status,
@@ -284,6 +319,24 @@ export default function FormsPage() {
       if (statusFilter === 'ALL' || statusFilter === 'DRAFT') {
         setForms((prev) => [newSummary, ...prev]);
       }
+
+      if (state.templateId === OPERATIONS_REQUEST_FORM_TEMPLATE.id) {
+        const failedFields: string[] = [];
+        for (const [index, field] of OPERATIONS_REQUEST_FORM_TEMPLATE.fields.entries()) {
+          try {
+            await addFormField(workspaceId, created.id, { ...field, position: index });
+          } catch {
+            failedFields.push(field.label);
+          }
+        }
+        if (failedFields.length > 0) {
+          setCreateError(
+            `Form "${created.title}" was created as a draft, but these fields could not be added: ${failedFields.join(', ')}. You can open the form to add them manually.`,
+          );
+          return;
+        }
+      }
+
       setCreateOpen(false);
     } catch (err) {
       setCreateError(err instanceof ApiRequestError ? err.message : 'Could not create form.');
@@ -462,6 +515,7 @@ export default function FormsPage() {
         <CreateFormModal
           saving={creating}
           error={createError}
+          canCreateForms={canCreateForms}
           onSubmit={(s) => { void handleCreate(s); }}
           onCancel={() => { setCreateOpen(false); setCreateError(null); }}
         />

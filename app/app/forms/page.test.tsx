@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 const mockCtx = {
-  activeWorkspace: { id: WS_ID, name: 'Test WS', type: 'COMPANY' as const },
+  activeWorkspace: { id: WS_ID, name: 'Test WS', type: 'COMPANY' as const, role: 'OWNER', organizationRole: null as null },
   workspaces: [],
   user: { id: USER_ID, name: 'Ada', email: 'ada@test.com' },
   loading: false,
@@ -56,7 +56,7 @@ function fakeForm(overrides: Partial<{ id: string; title: string; status: string
 describe('FormsPage', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    mockCtx.activeWorkspace = { id: WS_ID, name: 'Test WS', type: 'COMPANY' };
+    mockCtx.activeWorkspace = { id: WS_ID, name: 'Test WS', type: 'COMPANY', role: 'OWNER', organizationRole: null };
     mockCtx.user = { id: USER_ID, name: 'Ada', email: 'ada@test.com' };
   });
 
@@ -172,9 +172,109 @@ describe('FormsPage', () => {
     const { rerender } = render(<FormsPage />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
 
-    mockCtx.activeWorkspace = { id: 'ws-other', name: 'Other WS', type: 'COMPANY' };
+    mockCtx.activeWorkspace = { id: 'ws-other', name: 'Other WS', type: 'COMPANY', role: 'OWNER', organizationRole: null };
     rerender(<FormsPage />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(String(fetchMock.mock.calls[1][0])).toContain('ws-other');
+  });
+
+  it('hides template choice from users who cannot create forms', async () => {
+    mockCtx.activeWorkspace = { id: WS_ID, name: 'Test WS', type: 'COMPANY', role: 'VIEWER', organizationRole: null };
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(ok({ items: [], nextCursor: null }));
+    const user = userEvent.setup();
+    render(<FormsPage />);
+    await waitFor(() => expect(screen.queryByLabelText('Loading forms')).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'New form' }));
+    await screen.findByRole('dialog', { name: 'New form' });
+    expect(screen.queryByLabelText('Start from template')).not.toBeInTheDocument();
+  });
+
+  it('creates operations request template form and fields in order', async () => {
+    const newForm = fakeForm({ id: 'form-tpl', title: 'Operations request', description: 'Submit an operations request for review and follow-up.' });
+    const calls: Array<{ url: string; method: string; body: unknown }> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const method = (init as RequestInit | undefined)?.method ?? 'GET';
+      const bodyRaw = (init as RequestInit | undefined)?.body;
+      const body = typeof bodyRaw === 'string' ? JSON.parse(bodyRaw) : null;
+      calls.push({ url: String(url), method, body });
+      if (method === 'POST' && String(url).endsWith('/forms')) return ok(newForm, 201);
+      if (method === 'POST' && String(url).includes('/fields')) return ok({ id: `f-${calls.length}`, formId: 'form-tpl', ...body, required: body.required ?? false, options: body.options ?? [], placeholder: body.placeholder ?? null, position: body.position ?? 0, createdAt: new Date().toISOString() }, 201);
+      return ok({ items: [], nextCursor: null });
+    });
+    const user = userEvent.setup();
+    render(<FormsPage />);
+    await waitFor(() => expect(screen.queryByLabelText('Loading forms')).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'New form' }));
+    await screen.findByRole('dialog', { name: 'New form' });
+    await user.selectOptions(screen.getByLabelText('Start from template'), 'operations-request');
+    expect(screen.getByLabelText('Form title')).toHaveValue('Operations request');
+    await user.click(screen.getByRole('button', { name: 'Create form' }));
+
+    await waitFor(() => {
+      const fieldCalls = calls.filter((c) => c.url.includes('/fields'));
+      expect(fieldCalls).toHaveLength(5);
+    });
+
+    const fieldCalls = calls.filter((c) => c.url.includes('/fields'));
+    expect(fieldCalls.map((c) => (c.body as { label: string }).label)).toEqual([
+      'Requester name',
+      'Request type',
+      'Priority',
+      'Details',
+      'Due date',
+    ]);
+    expect(fieldCalls.every((c, i) => (c.body as { position: number }).position === i)).toBe(true);
+  });
+
+  it('keeps created form and shows failed field names on partial template failure', async () => {
+    const newForm = fakeForm({ id: 'form-tpl', title: 'Operations request' });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const method = (init as RequestInit | undefined)?.method ?? 'GET';
+      const bodyRaw = (init as RequestInit | undefined)?.body;
+      const body = typeof bodyRaw === 'string' ? JSON.parse(bodyRaw) : null;
+      if (method === 'POST' && String(url).endsWith('/forms')) return ok(newForm, 201);
+      if (method === 'POST' && String(url).includes('/fields')) {
+        if (body?.label === 'Priority') return fail('INTERNAL_ERROR', 'boom', 500);
+        return ok({ id: `f-${body?.label}`, formId: 'form-tpl', ...body, required: body.required ?? false, options: body.options ?? [], placeholder: body.placeholder ?? null, position: body.position ?? 0, createdAt: new Date().toISOString() }, 201);
+      }
+      return ok({ items: [], nextCursor: null });
+    });
+    const user = userEvent.setup();
+    render(<FormsPage />);
+    await waitFor(() => expect(screen.queryByLabelText('Loading forms')).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'New form' }));
+    await screen.findByRole('dialog', { name: 'New form' });
+    await user.selectOptions(screen.getByLabelText('Start from template'), 'operations-request');
+    await user.click(screen.getByRole('button', { name: 'Create form' }));
+
+    expect(await screen.findByText(/could not be added: Priority/)).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'New form' })).toBeInTheDocument();
+    expect(screen.getByText('Operations request')).toBeInTheDocument();
+  });
+
+  it('blank template option keeps default create behavior', async () => {
+    const newForm = fakeForm({ id: 'form-blank', title: 'Blank form' });
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if ((init as RequestInit | undefined)?.method === 'POST') return ok(newForm, 201);
+      return ok({ items: [], nextCursor: null });
+    });
+    const user = userEvent.setup();
+    render(<FormsPage />);
+    await waitFor(() => expect(screen.queryByLabelText('Loading forms')).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'New form' }));
+    await screen.findByRole('dialog', { name: 'New form' });
+    expect(screen.getByLabelText('Start from template')).toHaveValue('');
+    await user.type(screen.getByLabelText('Form title'), 'Blank form');
+    await user.click(screen.getByRole('button', { name: 'Create form' }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      `/api/backend/workspaces/${WS_ID}/forms`,
+      expect.objectContaining({ method: 'POST' }),
+    ));
+    expect(fetchMock.mock.calls.filter((c) => String(c[0]).includes('/fields'))).toHaveLength(0);
   });
 });

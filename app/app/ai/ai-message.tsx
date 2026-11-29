@@ -40,7 +40,7 @@ function toMarkdown(content: string, references?: Reference[]): string {
   });
 }
 
-function makeComponents(references?: Reference[]): Components {
+function makeComponents(): Components {
   return {
     a({ href, children }) {
       if (href?.startsWith('#cite-')) {
@@ -92,7 +92,7 @@ function makeComponents(references?: Reference[]): Components {
 export function AiMessage({ content, references }: { content: string; references?: Reference[] }) {
   return (
     <div className="space-y-2 break-words">
-      <ReactMarkdown components={makeComponents(references)}>{toMarkdown(content, references)}</ReactMarkdown>
+      <ReactMarkdown components={makeComponents()}>{toMarkdown(content, references)}</ReactMarkdown>
     </div>
   );
 }

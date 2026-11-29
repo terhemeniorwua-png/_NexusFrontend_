@@ -23,7 +23,6 @@ import {
   queryAI,
   rejectProposal,
   type AiActionProposalRecord,
-  type AiChatProposal,
   type AiQueryResponse,
 } from "@/services/ai";
 import { AiMessage } from './ai-message';

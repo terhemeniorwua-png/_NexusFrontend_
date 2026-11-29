@@ -37,7 +37,7 @@ function fail(code: string, message: string, status = 400) {
   });
 }
 
-function fakeForm(overrides: Partial<{ id: string; title: string; status: string; createdById: string }> = {}) {
+function fakeForm(overrides: Partial<{ id: string; title: string; description: string | null; status: string; createdById: string }> = {}) {
   return {
     id: 'form-1',
     workspaceId: WS_ID,

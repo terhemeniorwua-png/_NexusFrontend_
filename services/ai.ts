@@ -68,12 +68,51 @@ export interface AiProposedAction {
   proposedAt: string;
 }
 
+export type AiActionProposalStatus =
+  | 'PROPOSED'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'EXECUTING'
+  | 'EXECUTED'
+  | 'FAILED'
+  | 'CANCELLED'
+  | 'EXPIRED';
+
+export interface AiChatProposal {
+  id: string;
+  actionType: string;
+  summary?: string | null;
+  payload: Record<string, unknown>;
+  status: AiActionProposalStatus;
+  expiresAt: string;
+}
+
+export interface AiActionProposalRecord {
+  id: string;
+  workspaceId: string;
+  actionType: string;
+  status: AiActionProposalStatus;
+  title: string | null;
+  summary: string | null;
+  payload: Record<string, unknown>;
+  sourceReferences: unknown;
+  expiresAt: string;
+  approvedAt: string | null;
+  rejectedAt: string | null;
+  executedAt: string | null;
+  executionResult: unknown;
+  failureReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AiQueryResponse {
   query: string;
   answer: string | null;
   references: Array<{ id: string; type: string; title: string }>;
   message: string;
   proposedActions?: AiProposedAction[];
+  proposals?: AiChatProposal[];
 }
 
 export interface AiActionApprovalInput {
@@ -153,12 +192,21 @@ export async function queryAI(
     answer: string;
     references: AiQueryResponse['references'];
     conversationId: string;
+    proposedActions?: AiProposedAction[];
+    proposals?: AiChatProposal[];
   }>('/ai/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ query, ...(workspaceId ? { workspaceId } : {}) }),
   });
-  return { query, answer: data.answer, references: data.references ?? [], message: 'ok' } as AiQueryResponse;
+  return {
+    query,
+    answer: data.answer,
+    references: data.references ?? [],
+    message: 'ok',
+    ...(data.proposedActions ? { proposedActions: data.proposedActions } : {}),
+    ...(data.proposals ? { proposals: data.proposals } : {}),
+  } as AiQueryResponse;
 }
 
 /** Probe the AI provider's health via GET /ai/health. */
@@ -174,5 +222,36 @@ export async function approveAiAction(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
+  });
+}
+
+export async function getProposal(proposalId: string): Promise<AiActionProposalRecord> {
+  return authed<AiActionProposalRecord>(`/ai/actions/proposals/${encodeURIComponent(proposalId)}`, {
+    method: 'GET',
+  });
+}
+
+export async function rejectProposal(
+  proposalId: string,
+  note?: string,
+): Promise<AiActionProposalRecord> {
+  return authed<AiActionProposalRecord>(`/ai/actions/proposals/${encodeURIComponent(proposalId)}/reject`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(note ? { note } : {}),
+  });
+}
+
+export async function approveProposal(
+  proposalId: string,
+  note?: string,
+): Promise<AiActionProposalRecord> {
+  await authed<AiActionProposalRecord>(`/ai/actions/proposals/${encodeURIComponent(proposalId)}/approve`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(note ? { note } : {}),
+  });
+  return authed<AiActionProposalRecord>(`/ai/actions/proposals/${encodeURIComponent(proposalId)}/execute`, {
+    method: 'POST',
   });
 }

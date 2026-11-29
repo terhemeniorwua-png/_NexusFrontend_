@@ -575,14 +575,31 @@ export default function AIAssistantPage() {
             aria-live="polite"
           >
             {messages.length === 0 ? (
-              <EmptyState
-                title="Start a conversation"
-                description={
-                  activeConversationId
-                    ? "Ask a question about your workspace, projects, or tasks. Press Enter or click Send."
-                    : "Open a conversation from the list, or start a new one."
-                }
-              />
+              <div className="flex flex-col items-center gap-4 py-8">
+                <EmptyState
+                  title="Start a conversation"
+                  description={
+                    activeConversationId
+                      ? "Ask a question about your workspace, projects, or tasks. Press Enter or click Send."
+                      : "Open a conversation from the list, or start a new one."
+                  }
+                />
+                <div className="flex flex-wrap justify-center gap-2">
+                  {['How do I create a project?', 'Create a project for me'].map((prompt) => (
+                    <Button
+                      key={prompt}
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        void handleSend(prompt);
+                      }}
+                      disabled={loading}
+                    >
+                      {prompt}
+                    </Button>
+                  ))}
+                </div>
+              </div>
             ) : (
               <div className="space-y-4">
                 {messages.map((msg) => (

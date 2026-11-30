@@ -4,7 +4,9 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  connectSlackMe,
   disconnectIntegration,
+  disconnectSlackMe,
   getDropboxAuthorizeUrl,
   getGmailAuthorizeUrl,
   getGithubAuthorizeUrl,
@@ -12,6 +14,7 @@ import {
   getGoogleDriveAuthorizeUrl,
   getIntegrationStatus,
   getSlackAuthorizeUrl,
+  getSlackMe,
   integrationNeedsReconnect,
   listIntegrations,
   queueIntegrationSync,
@@ -111,6 +114,47 @@ describe('integrations service', () => {
     expect(integrationNeedsReconnect({ status: 'ERROR', lastError: null })).toBe(true);
     expect(integrationNeedsReconnect({ status: 'ACTIVE', lastError: 'token expired' })).toBe(true);
     expect(integrationNeedsReconnect({ status: 'ACTIVE', lastError: null })).toBe(false);
+  });
+
+  it('gets Slack member status with typed response', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(ok({
+      status: 'LINKED',
+      linked: true,
+      workspaceConnected: true,
+      slackUserId: 'U1',
+      slackTeamId: 'T1',
+      slackTeamName: 'Acme',
+      slackEmail: 'ada@acme.test',
+    }));
+    const me = await getSlackMe('ws-1');
+    expect(me).toEqual({
+      status: 'LINKED',
+      linked: true,
+      workspaceConnected: true,
+      slackUserId: 'U1',
+      slackTeamId: 'T1',
+      slackTeamName: 'Acme',
+      slackEmail: 'ada@acme.test',
+    });
+  });
+
+  it('requests Slack member connect URL', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(ok({ url: 'https://slack.example/oauth' }));
+    const url = await connectSlackMe('ws-1');
+    expect(url).toBe('https://slack.example/oauth');
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/integrations/slack/me/connect?workspaceId=ws-1'),
+      expect.any(Object),
+    );
+  });
+
+  it('disconnects Slack member', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(ok({ disconnected: true }));
+    await disconnectSlackMe('ws-1');
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/integrations/slack/me?workspaceId=ws-1'),
+      expect.objectContaining({ method: 'DELETE' }),
+    );
   });
 });
 

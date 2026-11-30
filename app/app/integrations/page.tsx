@@ -19,7 +19,9 @@ import { ApiRequestError } from '@/lib/api';
 import { workspaceCan } from '@/lib/permissions';
 import { useWorkspaceContext } from '@/providers/WorkspaceProvider';
 import {
+  connectSlackMe,
   disconnectIntegration,
+  disconnectSlackMe,
   getDropboxAuthorizeUrl,
   getGmailAuthorizeUrl,
   getGithubAuthorizeUrl,
@@ -31,12 +33,14 @@ import {
   getOutlookCalendarAuthorizeUrl,
   getOutlookMailAuthorizeUrl,
   getSlackAuthorizeUrl,
+  getSlackMe,
   integrationNeedsReconnect,
   listIntegrations,
   queueIntegrationSync,
   updateIntegration,
   type IntegrationProvider,
   type IntegrationSummary,
+  type SlackMeResponse,
 } from '@/services/integrations';
 import {
   disconnectDevConnection,
@@ -87,9 +91,41 @@ function formatDate(value: string | null | undefined): string {
 
 function callbackMessage(provider: string | null, status: string | null): { variant: 'success' | 'error' | 'info'; text: string } | null {
   if (!status) return null;
+  const normalizedProvider = (provider ?? '').toLowerCase();
+  const normalizedStatus = status.toLowerCase();
+  const isSlackMember =
+    normalizedProvider === 'slack-member' ||
+    normalizedProvider === 'slack_member' ||
+    normalizedProvider === 'slackme' ||
+    normalizedStatus.includes('slack_member') ||
+    normalizedStatus.startsWith('member_');
+
+  if (isSlackMember) {
+    if (['connected', 'linked', 'member_linked', 'slack_member_linked', 'success'].includes(normalizedStatus)) {
+      return { variant: 'success', text: 'Your Slack account is connected.' };
+    }
+    if (['denied', 'cancelled', 'canceled', 'member_denied', 'slack_member_denied'].includes(normalizedStatus)) {
+      return { variant: 'info', text: 'Slack connection was cancelled. You can try again when you’re ready.' };
+    }
+    if (
+      ['wrong_team', 'team_mismatch', 'wrong_workspace', 'member_wrong_team', 'slack_member_wrong_team'].includes(
+        normalizedStatus,
+      )
+    ) {
+      return {
+        variant: 'error',
+        text: 'That Slack account belongs to a different Slack workspace. Connect an account from the Slack workspace your team uses.',
+      };
+    }
+    if (['workspace_not_connected', 'not_connected', 'member_workspace_not_connected'].includes(normalizedStatus)) {
+      return { variant: 'info', text: 'Ask your workspace owner to connect Slack before linking your account.' };
+    }
+    return { variant: 'error', text: 'Could not connect your Slack account. You can try again.' };
+  }
+
   const name = provider ? (PROVIDER_META[provider.toUpperCase() as IntegrationProvider]?.name ?? provider) : 'Integration';
-  if (status === 'connected') return { variant: 'success', text: `${name} connected successfully.` };
-  if (status === 'denied') return { variant: 'info', text: `${name} connection was cancelled or denied.` };
+  if (normalizedStatus === 'connected') return { variant: 'success', text: `${name} connected successfully.` };
+  if (normalizedStatus === 'denied') return { variant: 'info', text: `${name} connection was cancelled or denied.` };
   return { variant: 'error', text: `${name} connection failed. You can try connecting again.` };
 }
 
@@ -400,6 +436,12 @@ function IntegrationsPageContent() {
   const [devConnecting, setDevConnecting] = useState<DevIntegrationProvider | null>(null);
   const [devDisconnectTarget, setDevDisconnectTarget] = useState<DevConnectionSummary | null>(null);
   const [devDisconnecting, setDevDisconnecting] = useState(false);
+  const [slackMe, setSlackMe] = useState<SlackMeResponse | null>(null);
+  const [slackMeLoading, setSlackMeLoading] = useState(true);
+  const [slackMeError, setSlackMeError] = useState<string | null>(null);
+  const [connectingSlackMe, setConnectingSlackMe] = useState(false);
+  const [disconnectSlackMeOpen, setDisconnectSlackMeOpen] = useState(false);
+  const [disconnectingSlackMe, setDisconnectingSlackMe] = useState(false);
 
   const callback = callbackMessage(searchParams.get('integration'), searchParams.get('status') ?? searchParams.get('result'));
 
@@ -441,6 +483,34 @@ function IntegrationsPageContent() {
   }, [workspaceId]);
 
   useEffect(() => { void load(); }, [load]);
+
+  const loadSlackMe = useCallback(async () => {
+    if (!workspaceId) {
+      setSlackMe(null);
+      setSlackMeLoading(false);
+      return;
+    }
+    setSlackMeLoading(true);
+    setSlackMeError(null);
+    try {
+      const me = await getSlackMe(workspaceId);
+      setSlackMe(me);
+    } catch (err) {
+      if (err instanceof ApiRequestError && (err.status === 401 || err.status === 403)) {
+        setSlackMeError('You do not have access to Slack account linking in this workspace.');
+      } else {
+        setSlackMeError(err instanceof ApiRequestError ? err.message : 'Could not load your Slack connection.');
+      }
+      setSlackMe(null);
+    } finally {
+      setSlackMeLoading(false);
+    }
+  }, [workspaceId]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void loadSlackMe(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadSlackMe]);
 
   async function handleConnect(provider: ManagedProvider) {
     if (!workspaceId || !canManageIntegrations) return;
@@ -517,6 +587,42 @@ function IntegrationsPageContent() {
     }
   }
 
+  async function handleConnectSlackMe() {
+    if (!workspaceId) return;
+    setConnectingSlackMe(true);
+    setSlackMeError(null);
+    try {
+      const url = await connectSlackMe(workspaceId);
+      window.location.assign(url);
+    } catch (err) {
+      setSlackMeError(err instanceof ApiRequestError ? err.message : 'Could not start Slack connection.');
+      setConnectingSlackMe(false);
+    }
+  }
+
+  async function handleDisconnectSlackMe() {
+    if (!workspaceId) return;
+    setDisconnectingSlackMe(true);
+    setSlackMeError(null);
+    try {
+      await disconnectSlackMe(workspaceId);
+      setSlackMe((prev) => ({
+        status: 'NOT_LINKED',
+        linked: false,
+        workspaceConnected: prev?.workspaceConnected ?? true,
+        slackUserId: null,
+        slackTeamId: null,
+        slackTeamName: prev?.slackTeamName ?? null,
+        slackEmail: null,
+      }));
+      setDisconnectSlackMeOpen(false);
+    } catch (err) {
+      setSlackMeError(err instanceof ApiRequestError ? err.message : 'Could not disconnect your Slack account.');
+    } finally {
+      setDisconnectingSlackMe(false);
+    }
+  }
+
   const connectedProviders = new Set(integrations.map((i) => i.provider));
   const availableProviders = (['SLACK', 'GOOGLE_CALENDAR', 'GITHUB', 'GOOGLE_DRIVE', 'DROPBOX', 'GMAIL', 'OUTLOOK_CALENDAR', 'ONEDRIVE', 'OUTLOOK'] as ManagedProvider[])
     .filter((p) => !connectedProviders.has(p));
@@ -562,6 +668,87 @@ function IntegrationsPageContent() {
       )}
 
       {actionError && <Alert variant="error" className="mb-4">{actionError}</Alert>}
+
+      <section className="mb-8" aria-labelledby="your-slack-heading">
+        <h2 id="your-slack-heading" className="mb-3 text-base font-semibold text-[var(--color-text-primary)]">Your Slack</h2>
+        <Card className="p-4">
+          {slackMeLoading ? (
+            <div className="space-y-2" aria-busy="true" aria-label="Loading your Slack connection">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-4 w-full max-w-xl" />
+            </div>
+          ) : slackMeError ? (
+            <Alert variant="error">
+              {slackMeError}
+              <Button variant="secondary" size="sm" className="mt-2" onClick={() => { void loadSlackMe(); }}>
+                Retry
+              </Button>
+            </Alert>
+          ) : slackMe?.status === 'WORKSPACE_NOT_CONNECTED' ? (
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-2xl" aria-hidden="true">💬</span>
+                  <span className="font-medium text-[var(--color-text-primary)]">Slack account</span>
+                  <Badge variant="outline">Workspace not connected</Badge>
+                </div>
+                <p className="mt-1 text-sm text-[var(--color-text-secondary)]" role="status">
+                  Ask your workspace owner to connect Slack first.
+                </p>
+              </div>
+            </div>
+          ) : slackMe?.status === 'LINKED' ? (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-2xl" aria-hidden="true">💬</span>
+                  <span className="font-medium text-[var(--color-text-primary)]">Slack account</span>
+                  <Badge variant="success">Connected</Badge>
+                </div>
+                <p className="mt-1 text-sm text-[var(--color-text-secondary)]" role="status">
+                  Your Slack account is linked{slackMe.slackEmail ? ` (${slackMe.slackEmail})` : ''}{slackMe.slackTeamName ? ` to ${slackMe.slackTeamName}` : ''}.
+                </p>
+                <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                  You can disconnect your personal Slack link at any time. This does not disconnect the workspace Slack integration.
+                </p>
+              </div>
+              <div className="shrink-0">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setDisconnectSlackMeOpen(true)}
+                  disabled={disconnectingSlackMe}
+                >
+                  Disconnect
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-2xl" aria-hidden="true">💬</span>
+                  <span className="font-medium text-[var(--color-text-primary)]">Slack account</span>
+                  <Badge variant="outline">Not linked</Badge>
+                </div>
+                <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
+                  Connect your Slack account to receive PITERON notifications in Slack.
+                </p>
+              </div>
+              <div className="shrink-0">
+                <Button
+                  size="sm"
+                  onClick={() => { void handleConnectSlackMe(); }}
+                  loading={connectingSlackMe}
+                  disabled={connectingSlackMe}
+                >
+                  Connect my Slack
+                </Button>
+              </div>
+            </div>
+          )}
+        </Card>
+      </section>
 
       {loading ? (
         <div className="space-y-3" aria-busy="true" aria-label="Loading integrations">
@@ -757,6 +944,17 @@ function IntegrationsPageContent() {
         onConfirm={() => { void handleDevDisconnect(); }}
         onClose={() => { if (!devDisconnecting) setDevDisconnectTarget(null); }}
         loading={devDisconnecting}
+      />
+
+      <ConfirmDialog
+        open={disconnectSlackMeOpen}
+        title="Disconnect your Slack account"
+        description="Disconnect your personal Slack account from this workspace? You will stop receiving PITERON notifications in Slack until you connect again."
+        confirmLabel="Disconnect"
+        destructive
+        onConfirm={() => { void handleDisconnectSlackMe(); }}
+        onClose={() => { if (!disconnectingSlackMe) setDisconnectSlackMeOpen(false); }}
+        loading={disconnectingSlackMe}
       />
     </PageContainer>
   );

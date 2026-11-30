@@ -212,6 +212,57 @@ export async function disconnectIntegration(integrationId: string): Promise<void
   await authed(`/integrations/${encodeURIComponent(integrationId)}`, { method: 'DELETE' });
 }
 
+// ─── Slack member (personal) connection ──────────────────────────────────────
+
+export type SlackMeStatus = 'NOT_LINKED' | 'LINKED' | 'WORKSPACE_NOT_CONNECTED';
+
+export interface SlackMeResponse {
+  status: SlackMeStatus;
+  linked: boolean;
+  workspaceConnected: boolean;
+  slackUserId?: string | null;
+  slackTeamId?: string | null;
+  slackTeamName?: string | null;
+  slackEmail?: string | null;
+}
+
+export async function getSlackMe(workspaceId: string): Promise<SlackMeResponse> {
+  const result = await authed<SlackMeResponse>(
+    `/integrations/slack/me?workspaceId=${encodeURIComponent(workspaceId)}`,
+  );
+  const linked = result?.status === 'LINKED' || result?.linked === true;
+  const workspaceConnected =
+    result?.workspaceConnected === true || result?.status !== 'WORKSPACE_NOT_CONNECTED';
+  return {
+    status:
+      result?.status === 'WORKSPACE_NOT_CONNECTED'
+        ? 'WORKSPACE_NOT_CONNECTED'
+        : linked
+          ? 'LINKED'
+          : 'NOT_LINKED',
+    linked,
+    workspaceConnected,
+    slackUserId: result?.slackUserId ?? null,
+    slackTeamId: result?.slackTeamId ?? null,
+    slackTeamName: result?.slackTeamName ?? null,
+    slackEmail: result?.slackEmail ?? null,
+  };
+}
+
+export async function connectSlackMe(workspaceId: string): Promise<string> {
+  return unwrapUrl(
+    await authed(
+      `/integrations/slack/me/connect?workspaceId=${encodeURIComponent(workspaceId)}`,
+    ),
+  );
+}
+
+export async function disconnectSlackMe(workspaceId: string): Promise<void> {
+  await authed(`/integrations/slack/me?workspaceId=${encodeURIComponent(workspaceId)}`, {
+    method: 'DELETE',
+  });
+}
+
 // ─── OAuth Authorize URLs ─────────────────────────────────────────────────────
 // Workspace-scoped providers require workspaceId. Callbacks redirect to the frontend integrations page.
 

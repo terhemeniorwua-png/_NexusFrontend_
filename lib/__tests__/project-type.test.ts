@@ -66,31 +66,31 @@ describe('orderTabsForType', () => {
   it.each([
     ['GENERAL', [
       'overview', 'tasks', 'sprints', 'members', 'checklists', 'reviews',
-      'milestones', 'code', 'dev-activity', 'dev-activity-developers',
+      'milestones', 'code', 'dev-activity',
       'activity', 'reports', 'settings',
     ]],
     ['ENGINEERING', [
-      'overview', 'tasks', 'sprints', 'code', 'dev-activity', 'dev-activity-developers',
+      'overview', 'tasks', 'sprints', 'code', 'dev-activity',
       'reviews', 'checklists', 'milestones', 'members', 'activity', 'reports', 'settings',
     ]],
     ['DESIGN', [
       'overview', 'tasks', 'reviews', 'checklists', 'sprints', 'milestones',
-      'code', 'dev-activity', 'dev-activity-developers', 'members', 'activity',
+      'code', 'dev-activity', 'members', 'activity',
       'reports', 'settings',
     ]],
     ['OPERATIONS', [
       'overview', 'tasks', 'checklists', 'milestones', 'members', 'activity',
-      'code', 'dev-activity', 'dev-activity-developers', 'reviews', 'reports',
+      'code', 'dev-activity', 'reviews', 'reports',
       'settings', 'sprints',
     ]],
     ['MARKETING', [
       'overview', 'tasks', 'milestones', 'checklists', 'reviews', 'members',
-      'activity', 'code', 'dev-activity', 'dev-activity-developers', 'reports',
+      'activity', 'code', 'dev-activity', 'reports',
       'settings', 'sprints',
     ]],
     ['HR', [
       'overview', 'tasks', 'checklists', 'members', 'reviews', 'milestones',
-      'activity', 'code', 'dev-activity', 'dev-activity-developers', 'reports',
+      'activity', 'code', 'dev-activity', 'reports',
       'settings', 'sprints',
     ]],
   ] as const)('orders every tab for %s', (type, expected) => {
@@ -104,12 +104,11 @@ describe('orderTabsForType', () => {
   });
 
   it.each(PROJECT_TYPES)(
-    'places dev-activity-developers after dev-activity after code for %s',
+    'places dev-activity after code for %s',
     (type) => {
       const input = [...allTabs].reverse();
       const ordered = keys(orderTabsForType(input, type));
       expect(ordered[ordered.indexOf('code') + 1]).toBe('dev-activity');
-      expect(ordered[ordered.indexOf('dev-activity') + 1]).toBe('dev-activity-developers');
       expect([...ordered].sort()).toEqual([...keys(input)].sort());
     },
   );

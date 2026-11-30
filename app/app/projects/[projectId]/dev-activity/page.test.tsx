@@ -8,6 +8,9 @@ const mocks = vi.hoisted(() => ({
   activeWorkspace: { id: 'ws-1', name: 'WS', type: 'COMPANY', role: 'OWNER', organizationRole: null } as null | { id: string; name: string; type: string; role: string; organizationRole: null },
   permissionState: null as unknown,
   pathname: '/app/projects/project-1/dev-activity',
+  redirect: vi.fn((url: string) => {
+    throw new Error(`REDIRECT:${url}`);
+  }),
   listDevActivityCommits: vi.fn(),
   listDevActivityDevelopers: vi.fn(),
 }));
@@ -27,6 +30,7 @@ function setPermissions(perms: string[]) {
 vi.mock('next/navigation', () => ({
   useParams: () => ({ projectId: 'project-1' }),
   usePathname: () => mocks.pathname,
+  redirect: mocks.redirect,
 }));
 vi.mock('@/hooks/useWorkspaceRedirect', () => ({ useWorkspaceRedirect: () => undefined }));
 vi.mock('@/providers/WorkspaceProvider', () => ({
@@ -190,27 +194,25 @@ describe('Developer report', () => {
     setPermissions(['project.view']);
     render(<ProjectDevActivityPage />);
     await screen.findByText('No commits have been recorded for this project yet.');
-    expect(screen.queryByText('Developer activity')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Developer activity', level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Developer activity', level: 2 })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument();
     expect(screen.queryByText('How these counts work')).not.toBeInTheDocument();
     expect(mocks.listDevActivityDevelopers).not.toHaveBeenCalled();
   });
 
-  it('shows the standard access page for a direct visit to the manager-only route', async () => {
-    setPermissions(['project.view']);
-    mocks.pathname = '/app/projects/project-1/dev-activity/developers';
-    render(<ProjectDevActivityPage />);
-
-    expect(await screen.findByText('You do not have access')).toBeInTheDocument();
-    expect(screen.queryByText('Developer activity')).not.toBeInTheDocument();
-    expect(mocks.listDevActivityCommits).not.toHaveBeenCalled();
-    expect(mocks.listDevActivityDevelopers).not.toHaveBeenCalled();
+  it('redirects the legacy developers route to dev activity', async () => {
+    const { default: DeveloperActivityPage } = await import('./developers/page');
+    await expect(
+      DeveloperActivityPage({ params: Promise.resolve({ projectId: 'project-1' }) }),
+    ).rejects.toThrow('REDIRECT:/app/projects/project-1/dev-activity');
+    expect(mocks.redirect).toHaveBeenCalledWith('/app/projects/project-1/dev-activity');
   });
 
   it('uses default 30 day range and validates range with no request sent', async () => {
     const user = userEvent.setup();
     render(<ProjectDevActivityPage />);
-    await screen.findByRole('heading', { name: 'Developer activity' });
+    await screen.findByRole('heading', { name: 'Developer activity', level: 2 });
     // default 30 day range: first call should have from ~30 days before to
     const firstCall = mocks.listDevActivityDevelopers.mock.calls[0][2];
     const from = new Date(firstCall.from).getTime();

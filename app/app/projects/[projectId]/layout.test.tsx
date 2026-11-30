@@ -1,10 +1,11 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ProjectLayout from './layout';
 
 const mocks = vi.hoisted(() => ({
   activeWorkspace: null as null | { id: string; name: string; type: string; role: string; organizationRole: null },
   permissionState: null as unknown,
+  pathname: '/app/projects/project-1/tasks',
   getProject: vi.fn(),
 }));
 
@@ -19,7 +20,7 @@ function setPermissions(permissions: string[]) {
 }
 
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/app/projects/project-1/tasks',
+  usePathname: () => mocks.pathname,
 }));
 vi.mock('next/link', () => ({
   default: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) =>
@@ -36,152 +37,152 @@ vi.mock('@/services/projects', () => ({
   getProject: mocks.getProject,
 }));
 
-describe('ProjectLayout — sprint tab visibility', () => {
+function primaryNav() {
+  return screen.getByRole('navigation', { name: 'Project sections' });
+}
+
+function sectionNav() {
+  return screen.queryByRole('navigation', { name: 'Section pages' });
+}
+
+function primaryLabels() {
+  return within(primaryNav()).getAllByRole('link').map((link) => link.textContent);
+}
+
+function sectionLabels() {
+  const nav = sectionNav();
+  return nav ? within(nav).getAllByRole('link').map((link) => link.textContent) : [];
+}
+
+describe('ProjectLayout — grouped navigation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    setPermissions(['project.view', 'task.view', 'project.report.view']);
+    mocks.pathname = '/app/projects/project-1/tasks';
+    setPermissions(['project.view', 'task.view', 'project.report.view', 'project.settings.manage']);
     mocks.activeWorkspace = { id: 'ws-1', name: 'Alpha', type: 'COMPANY', role: 'OWNER', organizationRole: null };
     mocks.getProject.mockResolvedValue({ id: 'project-1', type: 'GENERAL', workflowMode: 'SPRINTS' });
   });
 
-  it('shows the Sprints tab for a SPRINTS project', async () => {
+  it('renders primary groups in fixed order and links to first visible child', async () => {
     render(<ProjectLayout><div>Page content</div></ProjectLayout>);
-    expect(await screen.findByRole('link', { name: 'Sprints' })).toHaveAttribute('href', '/app/projects/project-1/sprints');
+    await screen.findByRole('link', { name: 'Work' });
+
+    expect(primaryLabels()).toEqual(['Overview', 'Work', 'Members', 'Development', 'Insights', 'Settings']);
+    expect(within(primaryNav()).getByRole('link', { name: 'Overview' })).toHaveAttribute('href', '/app/projects/project-1');
+    expect(within(primaryNav()).getByRole('link', { name: 'Work' })).toHaveAttribute('href', '/app/projects/project-1/tasks');
+    expect(within(primaryNav()).getByRole('link', { name: 'Members' })).toHaveAttribute('href', '/app/projects/project-1/members');
+    expect(within(primaryNav()).getByRole('link', { name: 'Development' })).toHaveAttribute('href', '/app/projects/project-1/code');
+    expect(within(primaryNav()).getByRole('link', { name: 'Insights' })).toHaveAttribute('href', '/app/projects/project-1/activity');
+    expect(within(primaryNav()).getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/app/projects/project-1/settings');
   });
 
-  it('hides the Sprints tab for a BACKLOG_ONLY project', async () => {
-    mocks.getProject.mockResolvedValue({ id: 'project-1', type: 'GENERAL', workflowMode: 'BACKLOG_ONLY' });
+  it('highlights the active primary tab and sub-tab from the pathname', async () => {
     render(<ProjectLayout><div>Page content</div></ProjectLayout>);
-    await waitFor(() => expect(mocks.getProject).toHaveBeenCalledWith('ws-1', 'project-1'));
-    await waitFor(() => expect(screen.queryByRole('link', { name: 'Sprints' })).not.toBeInTheDocument());
-  });
+    await screen.findByRole('link', { name: 'Work' });
 
-  it('hides the Sprints tab from users without View permission', async () => {
-    setPermissions(['task.view']);
-    render(<ProjectLayout><div>Page content</div></ProjectLayout>);
-    await waitFor(() => expect(mocks.getProject).toHaveBeenCalledWith('ws-1', 'project-1'));
-    expect(screen.queryByRole('link', { name: 'Sprints' })).not.toBeInTheDocument();
-  });
-
-  it('shows Dev activity to viewers and hides Developer activity without project.update', async () => {
-    render(<ProjectLayout><div>Page content</div></ProjectLayout>);
-    expect(await screen.findByRole('link', { name: 'Dev activity' })).toHaveAttribute(
-      'href',
-      '/app/projects/project-1/dev-activity',
-    );
-    expect(screen.queryByRole('link', { name: 'Developer activity' })).not.toBeInTheDocument();
-  });
-
-  it('places Developer activity immediately after Dev activity for users with project.update', async () => {
-    setPermissions(['project.view', 'project.update']);
-    render(<ProjectLayout><div>Page content</div></ProjectLayout>);
-    const labels = await waitFor(() => screen.getAllByRole('link').map((link) => link.textContent));
-    const devIndex = labels.indexOf('Dev activity');
-    expect(devIndex).toBeGreaterThanOrEqual(0);
-    expect(labels[devIndex + 1]).toBe('Developer activity');
-    expect(screen.getByRole('link', { name: 'Developer activity' })).toHaveAttribute(
-      'href',
-      '/app/projects/project-1/dev-activity/developers',
-    );
-  });
-});
-
-describe('ProjectLayout — section order by project type', () => {
-  const fullPermissions = ['project.view', 'task.view', 'project.report.view', 'project.settings.manage'];
-  const generalOrder = [
-    'Overview', 'Tasks', 'Sprints', 'Members', 'Checklists', 'Reviews',
-    'Milestones', 'Code', 'Dev activity', 'Activity', 'Reports', 'Settings',
-  ];
-  const designOrder = [
-    'Overview', 'Tasks', 'Reviews', 'Checklists', 'Sprints', 'Milestones',
-    'Code', 'Dev activity', 'Members', 'Activity', 'Reports', 'Settings',
-  ];
-  const visibleLabels = () => screen.getAllByRole('link').map((link) => link.textContent);
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    setPermissions(fullPermissions);
-    mocks.activeWorkspace = { id: 'ws-1', name: 'Alpha', type: 'COMPANY', role: 'OWNER', organizationRole: null };
-    mocks.getProject.mockResolvedValue({ id: 'project-1', type: 'GENERAL', workflowMode: 'SPRINTS' });
+    expect(within(primaryNav()).getByRole('link', { name: 'Work' })).toHaveAttribute('aria-current', 'page');
+    expect(within(primaryNav()).getByRole('link', { name: 'Overview' })).not.toHaveAttribute('aria-current');
+    expect(within(sectionNav()!).getByRole('link', { name: 'Tasks' })).toHaveAttribute('aria-current', 'page');
+    expect(within(sectionNav()!).getByRole('link', { name: 'Sprints' })).not.toHaveAttribute('aria-current');
   });
 
   it.each([
-    ['GENERAL', generalOrder],
-    ['ENGINEERING', [
-      'Overview', 'Tasks', 'Sprints', 'Code', 'Dev activity', 'Reviews', 'Checklists',
-      'Milestones', 'Members', 'Activity', 'Reports', 'Settings',
-    ]],
-    ['DESIGN', designOrder],
-    ['OPERATIONS', [
-      'Overview', 'Tasks', 'Checklists', 'Milestones', 'Members', 'Activity',
-      'Code', 'Dev activity', 'Reviews', 'Reports', 'Settings', 'Sprints',
-    ]],
-    ['MARKETING', [
-      'Overview', 'Tasks', 'Milestones', 'Checklists', 'Reviews', 'Members',
-      'Activity', 'Code', 'Dev activity', 'Reports', 'Settings', 'Sprints',
-    ]],
-    ['HR', [
-      'Overview', 'Tasks', 'Checklists', 'Members', 'Reviews', 'Milestones',
-      'Activity', 'Code', 'Dev activity', 'Reports', 'Settings', 'Sprints',
-    ]],
-  ] as const)('orders the existing sections for %s', async (type, expected) => {
-    mocks.getProject.mockResolvedValue({ id: 'project-1', type, workflowMode: 'SPRINTS' });
+    ['Overview', '/app/projects/project-1', 'Overview', null],
+    ['Tasks', '/app/projects/project-1/tasks', 'Work', 'Tasks'],
+    ['Members', '/app/projects/project-1/members', 'Members', null],
+    ['Code', '/app/projects/project-1/code', 'Development', 'Code'],
+    ['Activity', '/app/projects/project-1/activity', 'Insights', 'Activity'],
+    ['Settings', '/app/projects/project-1/settings', 'Settings', null],
+  ] as const)('highlights %s route', async (_name, pathname, primary, secondary) => {
+    mocks.pathname = pathname;
     render(<ProjectLayout><div>Page content</div></ProjectLayout>);
-    await waitFor(() => expect(mocks.getProject).toHaveBeenCalledWith('ws-1', 'project-1'));
-    await waitFor(() => expect(visibleLabels()).toEqual(expected));
+    await screen.findByRole('navigation', { name: 'Project sections' });
+
+    expect(within(primaryNav()).getByRole('link', { name: primary })).toHaveAttribute('aria-current', 'page');
+    if (secondary) {
+      expect(within(sectionNav()!).getByRole('link', { name: secondary })).toHaveAttribute('aria-current', 'page');
+    } else {
+      expect(sectionNav()).not.toBeInTheDocument();
+    }
   });
 
-  it('keeps a hidden tab hidden while reordering the rest', async () => {
-    mocks.getProject.mockResolvedValue({ id: 'project-1', type: 'ENGINEERING', workflowMode: 'BACKLOG_ONLY' });
-    render(<ProjectLayout><div>Page content</div></ProjectLayout>);
-    await waitFor(() => expect(mocks.getProject).toHaveBeenCalledWith('ws-1', 'project-1'));
-    expect(screen.queryByRole('link', { name: 'Sprints' })).not.toBeInTheDocument();
-    await waitFor(() => expect(visibleLabels()).toEqual([
-      'Overview', 'Tasks', 'Code', 'Dev activity', 'Reviews', 'Checklists', 'Milestones',
-      'Members', 'Activity', 'Reports', 'Settings',
-    ]));
+  it('shows no sub-row for Overview, Members and Settings', async () => {
+    for (const pathname of ['/app/projects/project-1', '/app/projects/project-1/members', '/app/projects/project-1/settings']) {
+      mocks.pathname = pathname;
+      const view = render(<ProjectLayout><div>Page content</div></ProjectLayout>);
+      await screen.findByRole('navigation', { name: 'Project sections' });
+      expect(sectionNav()).not.toBeInTheDocument();
+      view.unmount();
+    }
   });
 
-  it.each(['ENGINEERING', 'DESIGN'] as const)(
-    'a BACKLOG_ONLY project shows no Sprints tab even for %s',
-    async (type) => {
-      mocks.getProject.mockResolvedValue({ id: 'project-1', type, workflowMode: 'BACKLOG_ONLY' });
-      render(<ProjectLayout><div>Page content</div></ProjectLayout>);
-      await waitFor(() => expect(mocks.getProject).toHaveBeenCalledWith('ws-1', 'project-1'));
-      await waitFor(() => expect(screen.queryByRole('link', { name: 'Sprints' })).not.toBeInTheDocument());
-      expect(visibleLabels()).not.toContain('Sprints');
-    },
-  );
+  it('shows Sprints under Work only for SPRINTS projects', async () => {
+    mocks.getProject.mockResolvedValue({ id: 'project-1', type: 'GENERAL', workflowMode: 'SPRINTS' });
+    render(<ProjectLayout><div>Page content</div></ProjectLayout>);
+    await screen.findByRole('link', { name: 'Work' });
+    expect(sectionLabels()).toContain('Sprints');
+  });
 
-  it('still limits a viewer to the existing permission rules', async () => {
+  it('hides Sprints for BACKLOG_ONLY projects', async () => {
+    mocks.getProject.mockResolvedValue({ id: 'project-1', type: 'GENERAL', workflowMode: 'BACKLOG_ONLY' });
+    render(<ProjectLayout><div>Page content</div></ProjectLayout>);
+    await screen.findByRole('link', { name: 'Work' });
+    expect(sectionLabels()).not.toContain('Sprints');
+  });
+
+  it('hides tabs by permissions and workflow mode', async () => {
     setPermissions(['project.view']);
-    mocks.getProject.mockResolvedValue({ id: 'project-1', type: 'HR', workflowMode: 'BACKLOG_ONLY' });
+    mocks.getProject.mockResolvedValue({ id: 'project-1', type: 'GENERAL', workflowMode: 'BACKLOG_ONLY' });
+    mocks.pathname = '/app/projects/project-1/milestones';
     render(<ProjectLayout><div>Page content</div></ProjectLayout>);
-    await waitFor(() => expect(mocks.getProject).toHaveBeenCalledWith('ws-1', 'project-1'));
-    await waitFor(() => expect(visibleLabels()).toEqual([
-      'Overview', 'Checklists', 'Members', 'Reviews', 'Milestones', 'Activity', 'Code',
-      'Dev activity',
-    ]));
+    await screen.findByRole('navigation', { name: 'Project sections' });
+
+    expect(primaryLabels()).toEqual(['Overview', 'Work', 'Members', 'Development', 'Insights']);
+    expect(within(primaryNav()).queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
+    expect(sectionLabels()).toEqual(['Checklists', 'Reviews', 'Milestones']);
   });
 
-  it('reorders on the next render after the project type changes', async () => {
-    const view = render(<ProjectLayout><div>Page content</div></ProjectLayout>);
-    await waitFor(() => expect(visibleLabels()).toEqual(generalOrder));
+  it('hides Insights when neither Activity nor Reports is visible', async () => {
+    setPermissions(['task.view']);
+    mocks.getProject.mockResolvedValue({ id: 'project-1', type: 'GENERAL', workflowMode: 'SPRINTS' });
+    render(<ProjectLayout><div>Page content</div></ProjectLayout>);
+    await screen.findByRole('navigation', { name: 'Project sections' });
+    expect(primaryLabels()).not.toContain('Insights');
+  });
 
+  it('hides a group with no visible children', async () => {
+    setPermissions([]);
+    render(<ProjectLayout><div>Page content</div></ProjectLayout>);
+    await screen.findByRole('navigation', { name: 'Project sections' });
+    expect(primaryLabels()).toEqual(['Overview']);
+  });
+
+  it('shows Developer activity once in Development and not the old Dev activity label', async () => {
+    mocks.pathname = '/app/projects/project-1/dev-activity';
+    render(<ProjectLayout><div>Page content</div></ProjectLayout>);
+    await screen.findByRole('navigation', { name: 'Project sections' });
+
+    expect(within(primaryNav()).getByRole('link', { name: 'Development' })).toHaveAttribute('aria-current', 'page');
+    const devLinks = screen.getAllByRole('link', { name: 'Developer activity' });
+    expect(devLinks).toHaveLength(1);
+    expect(devLinks[0]).toHaveAttribute('href', '/app/projects/project-1/dev-activity');
+    expect(screen.queryByRole('link', { name: 'Dev activity' })).not.toBeInTheDocument();
+  });
+
+  it('follows project type child order inside groups', async () => {
+    mocks.pathname = '/app/projects/project-1/tasks';
     mocks.getProject.mockResolvedValue({ id: 'project-1', type: 'DESIGN', workflowMode: 'SPRINTS' });
-    mocks.activeWorkspace = { ...mocks.activeWorkspace!, id: 'ws-2' };
-    view.rerender(<ProjectLayout><div>Page content</div></ProjectLayout>);
-    await waitFor(() => expect(mocks.getProject).toHaveBeenCalledWith('ws-2', 'project-1'));
-    await waitFor(() => expect(visibleLabels()).toEqual(designOrder));
+    render(<ProjectLayout><div>Page content</div></ProjectLayout>);
+    await screen.findByRole('link', { name: 'Work' });
+
+    // DESIGN order: tasks, reviews, checklists, sprints, milestones (visible ones in Work group)
+    expect(sectionLabels()).toEqual(['Tasks', 'Reviews', 'Checklists', 'Sprints', 'Milestones']);
   });
 
-  it('uses today\'s order when the project lookup fails', async () => {
-    mocks.getProject.mockRejectedValue(new Error('lookup failed'));
+  it('keeps section nav accessible with distinct labels and aria-current', async () => {
     render(<ProjectLayout><div>Page content</div></ProjectLayout>);
-    await waitFor(() => expect(mocks.getProject).toHaveBeenCalledWith('ws-1', 'project-1'));
-    await waitFor(() => expect(visibleLabels()).toEqual([
-      'Overview', 'Tasks', 'Members', 'Checklists', 'Reviews', 'Milestones',
-      'Code', 'Dev activity', 'Activity', 'Reports', 'Settings',
-    ]));
+    await screen.findByRole('navigation', { name: 'Project sections' });
+    const sub = screen.getByRole('navigation', { name: 'Section pages' });
+    expect(within(sub).getByRole('link', { name: 'Tasks' })).toHaveAttribute('aria-current', 'page');
   });
 });

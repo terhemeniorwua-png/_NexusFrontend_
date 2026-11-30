@@ -1,7 +1,10 @@
-'use client';
+import { redirect } from 'next/navigation';
 
-import ProjectDevActivityPage from '../page';
-
-export default function DeveloperActivityPage() {
-  return <ProjectDevActivityPage />;
+export default async function DeveloperActivityPage({
+  params,
+}: {
+  params: Promise<{ projectId: string }>;
+}) {
+  const { projectId } = await params;
+  redirect(`/app/projects/${encodeURIComponent(projectId)}/dev-activity`);
 }

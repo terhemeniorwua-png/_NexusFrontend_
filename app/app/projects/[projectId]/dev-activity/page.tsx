@@ -1,6 +1,6 @@
 'use client';
 
-import { useParams, usePathname } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
@@ -695,26 +695,22 @@ function DeveloperReportPanel({ workspaceId, projectId }: { workspaceId: string;
 
 export default function ProjectDevActivityPage() {
   const { projectId } = useParams<{ projectId: string }>();
-  const pathname = usePathname();
   const { activeWorkspace, loading: workspaceLoading } = useWorkspaceContext();
   const { can, isLoading: permissionsLoading } = usePermissions();
   useWorkspaceRedirect();
 
   if (workspaceLoading || permissionsLoading) {
-    return <div role="status" className="text-sm text-[var(--color-text-secondary)]">Loading dev activity…</div>;
+    return <div role="status" className="text-sm text-[var(--color-text-secondary)]">Loading developer activity…</div>;
   }
 
   if (!activeWorkspace) return <AccessState status={401} />;
 
-  const developerOnlyRoute = pathname.endsWith('/dev-activity/developers');
   const canViewDevelopers = can('project.update');
-
-  if (developerOnlyRoute && !canViewDevelopers) return <AccessState status={403} />;
 
   return (
     <div className="space-y-8">
-      <h1 className="text-2xl font-semibold">{developerOnlyRoute ? 'Developer activity' : 'Dev activity'}</h1>
-      {!developerOnlyRoute && <CommitsPanel workspaceId={activeWorkspace.id} projectId={projectId} />}
+      <h1 className="text-2xl font-semibold">Developer activity</h1>
+      <CommitsPanel workspaceId={activeWorkspace.id} projectId={projectId} />
       {canViewDevelopers && <DeveloperReportPanel workspaceId={activeWorkspace.id} projectId={projectId} />}
     </div>
   );

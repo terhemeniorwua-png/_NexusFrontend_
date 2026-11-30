@@ -113,7 +113,7 @@ function ProjectLayoutContent({
   }
 
   const primaryLinkClass = (isActive: boolean) => [
-    'inline-flex h-9 shrink-0 items-center rounded-[var(--radius-md)] px-3 text-sm font-medium transition-colors',
+    'inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-[var(--radius-md)] px-3 text-sm font-medium transition-colors',
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-surface)]',
     isActive
       ? 'bg-[var(--color-primary)] text-white'
@@ -121,7 +121,7 @@ function ProjectLayoutContent({
   ].join(' ');
 
   const secondaryLinkClass = (isActive: boolean) => [
-    'inline-flex h-8 shrink-0 items-center rounded-[var(--radius-md)] px-3 text-sm font-medium transition-colors',
+    'inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-[var(--radius-md)] px-3 text-sm font-medium transition-colors',
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-surface)]',
     isActive
       ? 'bg-[var(--color-surface-secondary)] text-[var(--color-text-primary)]'
